@@ -3,14 +3,14 @@
 // ============================================================
 import * as THREE from 'three';
 import { ENEMY_DEFS, BOSS_DEFS, difficultyAt, waveLabel } from './enemyDefs.js';
-import { BASE_STATS, recomputeStats, drawThree } from './upgrades.js';
+import { BASE_STATS, recomputeStats, drawThree, xpNeed } from './upgrades.js';
 import { sfx } from './audio.js';
 import { clamp, rand, dist2, TAU } from './util.js';
 
 // ------------------------------------------------------------
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
 // ------------------------------------------------------------
-const BASE_POWER = (26 / 1.15) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
+const BASE_POWER = (26 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
 const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
 const POWER_FACTOR_MAX = 3.2;
 export function estimatePowerRatio(s) {
@@ -25,40 +25,40 @@ export function estimatePowerRatio(s) {
     const L = w.cannon;
     const shots = 1 + (s.multishot || 0) + (L >= 4 ? 1 : 0);
     const per = 26 * (1 + 0.35 * (L - 1)) * dmg * critMul;
-    dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * fr * cd / 1.15;
+    dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * fr * cd / 0.85;
   }
   if (w.mg > 0) {
     const L = w.mg;
     const per = 5 * (1 + 0.25 * (L - 1)) * dmg * critMul;
     const multi = 1 + 0.25 * (s.pierce || 0) + (L >= 3 ? 0.2 : 0);
-    const rate = (fr * cd / 0.13 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1);
+    const rate = (fr * cd / 0.11 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1);
     dps += per * multi * rate;
   }
   if (w.missile > 0) {
     const L = w.missile;
-    dps += 22 * (1 + 0.3 * (L - 1)) * dmg * critMul * (1 + L) * (fr * cd / 2.2);
+    dps += 22 * (1 + 0.3 * (L - 1)) * dmg * critMul * (1 + L) * (fr * cd / 1.8);
   }
   if (w.laser > 0) {
     const L = w.laser;
     const active = 0.55 + 0.1 * (L - 1);
-    const cdL = 2.4 / fr / cd * (L >= 4 ? 0.75 : 1);
+    const cdL = 2.0 / fr / cd * (L >= 4 ? 0.75 : 1);
     dps += 7 * (1 + 0.3 * (L - 1)) * dmg / 0.07 * (active / (active + cdL)) * 1.6;
   }
   if (w.chain > 0) {
     const L = w.chain;
-    dps += 14 * (1 + 0.3 * (L - 1)) * dmg * Math.min(4, 2 + L) / (1.7 / fr / cd * (L >= 4 ? 0.7 : 1));
+    dps += 14 * (1 + 0.3 * (L - 1)) * dmg * Math.min(4, 2 + L) / (1.4 / fr / cd * (L >= 4 ? 0.7 : 1));
   }
   if (w.drone > 0) {
     const L = w.drone;
-    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * critMul * L * fr / 0.5;
+    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * critMul * L * fr / 0.42;
   }
   if (w.mine > 0) {
     const L = w.mine;
-    dps += 45 * (1 + 0.3 * (L - 1)) * dmg * (L >= 5 ? 2 : 1) / (1.9 / fr / (L >= 3 ? 1.4 : 1)) * 0.5;
+    dps += 45 * (1 + 0.3 * (L - 1)) * dmg * (L >= 5 ? 2 : 1) / (1.6 / fr / (L >= 3 ? 1.4 : 1)) * 0.5;
   }
   if (w.flamer > 0) {
     const L = w.flamer;
-    dps += 5 * (1 + 0.3 * (L - 1)) * dmg / 0.08 * fr * (0.6 + 0.15 * (L - 1));
+    dps += 5 * (1 + 0.3 * (L - 1)) * dmg / 0.07 * fr * (0.6 + 0.15 * (L - 1));
   }
   if (w.tesla > 0) {
     const L = w.tesla;
@@ -66,11 +66,11 @@ export function estimatePowerRatio(s) {
   }
   if (w.mortar > 0) {
     const L = w.mortar;
-    dps += 30 * (1 + 0.3 * (L - 1)) * dmg * (1 + L) * 1.5 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1));
+    dps += 30 * (1 + 0.3 * (L - 1)) * dmg * (1 + L) * 1.5 / (2.5 / fr / cd * (L >= 3 ? 0.75 : 1));
   }
   if (w.nova > 0) {
     const L = w.nova;
-    dps += 18 * (1 + 0.35 * (L - 1)) * dmg * 1.8 / (3.6 / fr / cd * (L >= 3 ? 0.75 : 1));
+    dps += 18 * (1 + 0.35 * (L - 1)) * dmg * 1.8 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1));
   }
   return dps / BASE_POWER;
 }
@@ -84,7 +84,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     player: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: 100, shield: 0, shieldDelayT: 0, iframe: 0 },
     input: { up: false, down: false, left: false, right: false },
     run: {
-      time: 0, level: 1, xp: 0, xpNeed: 26, kills: 0, dmgDealt: 0,
+      time: 0, level: 1, xp: 0, xpNeed: 1, kills: 0, dmgDealt: 0,
       pendingLevels: 0, spawnTimer: 0.6, bossIndex: 0, bossTimer: 120,
       rerolls: 1, diff: difficultyAt(0), waveLabel: 'I', best: 0,
     },
@@ -176,7 +176,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.player.yaw = 0;
     G.player.shieldDelayT = 0; G.player.iframe = 0;
     G.run.time = 0; G.run.level = 1; G.run.xp = 0;
-    G.run.xpNeed = 26; G.run.kills = 0; G.run.dmgDealt = 0;
+    G.run.xpNeed = 1; G.run.kills = 0; G.run.dmgDealt = 0;
     G.run.pendingLevels = 0; G.run.spawnTimer = 0.8;
     G.run.bossIndex = 0; G.run.bossTimer = 120;
     G.run.rerolls = 1; G.run.diff = difficultyAt(0);
@@ -308,7 +308,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     while (R.xp >= R.xpNeed) {
       R.xp -= R.xpNeed;
       R.level++;
-      R.xpNeed = Math.floor(16 * Math.pow(R.level, 1.35) + 10);
+      R.xpNeed = xpNeed(R.level);
       R.pendingLevels++;
       onLevelUp();
     }

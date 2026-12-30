@@ -216,7 +216,15 @@ export function createProjectiles(world, fx, enemies) {
     for (const b of bullets) {
       if (!b.active) continue;
       b.life -= dt;
-      if (b.life <= 0) { b.active = false; b.mesh.visible = false; continue; }
+      if (b.life <= 0) {
+        // 火箭/导弹引信自爆: 未直接命中也造成范围伤害, 不白白飞空
+        if (b.kind === 'rocket' || b.kind === 'missile') {
+          const rad = b.radius > 0.4 ? b.radius * 5 : 2.2;
+          explodeDamage(b.x, b.z, rad * 0.85, b.dmg, { sparkColor: b.color, crit: b.crit });
+          fx.explode(b.x, b.z, { radius: rad * 0.5, color: b.color });
+        }
+        b.active = false; b.mesh.visible = false; continue;
+      }
 
       if (b.kind === 'missile' && b.target && !b.target.dead) {
         // 追踪: heading 朝向速度向量
@@ -253,7 +261,8 @@ export function createProjectiles(world, fx, enemies) {
       for (const e of near) {
         if (e.dead || e.state === 'spawn') continue;
         if (b.hitSet && b.hitSet.has(e)) continue;
-        const rr = b.radius + e.radius;
+        // 主炮弹带 0.45m 近炸余量, 擦边也能引爆
+        const rr = b.radius + e.radius + (b.kind === 'rocket' ? 0.45 : 0);
         if (pointSegDist2(e.pos.x, e.pos.z, px, pz, b.x, b.z).d2 > rr * rr) continue;
         if (b.hitSet) b.hitSet.add(e);
         const impact = b.kind === 'rocket' || b.kind === 'missile' || b.radius > 0.4;

@@ -94,7 +94,8 @@ export class Pool {
 export class SpatialHash {
   constructor(cell = 4) { this.cell = cell; this.map = new Map(); }
   clear() { this.map.clear(); }
-  _key(cx, cz) { return cx * 73856093 ^ cz * 19349663; }
+  // 位移拼接成唯一数字键 (XOR 散列在相邻格 (-1,1)/(1,-1) 等会碰撞, 导致一次查询返回同一对象两份)
+  _key(cx, cz) { return (cx + 32768) * 65536 + (cz + 32768); }
   insert(obj) {
     const cx = Math.floor(obj.pos.x / this.cell), cz = Math.floor(obj.pos.z / this.cell);
     const k = this._key(cx, cz);

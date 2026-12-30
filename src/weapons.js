@@ -7,6 +7,21 @@ import { sfx } from './audio.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _aim = { x: 0, z: 0 };
+
+/** 一阶提前量: 按目标当前移动速度与弹速求拦截点 (迭代 2 次, 最长预判 0.6s) */
+function predictPos(fromX, fromZ, target, speed) {
+  const tvx = target.vx || 0, tvz = target.vz || 0;
+  let tx = target.pos.x, tz = target.pos.z;
+  for (let i = 0; i < 2; i++) {
+    const d = Math.hypot(tx - fromX, tz - fromZ);
+    const t = Math.min(0.6, d / Math.max(1, speed));
+    tx = target.pos.x + tvx * t;
+    tz = target.pos.z + tvz * t;
+  }
+  _aim.x = tx; _aim.z = tz;
+  return _aim;
+}
 
 export function createWeapons(tank, projectiles, enemies, fx, world) {
   const state = {
@@ -49,16 +64,19 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const shots = 1 + s.multishot + (L >= 4 ? 1 : 0);
     const baseDmg = 26 * (1 + 0.35 * (L - 1)) * s.damage;
     const barrel = tank.getMuzzleWorld(_v);
-    const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
+    const speed = 34 * s.projSpeed;
+    // 预判拦截点 (边移动边攻击时也瞄得准)
+    const aimPt = predictPos(pos.x, pos.z, target, speed);
+    const dx = aimPt.x - pos.x, dz = aimPt.z - pos.z;
     const len = Math.hypot(dx, dz) || 1;
     const ux = dx / len, uz = dz / len;
     const aim = Math.atan2(uz, ux);
-    // 出弹点: 正常取炮口位置; 目标贴脸时沿瞄准方向向车体中心回缩,
+    // 出弹点: 正常取炮口位置; 目标贴脸时沿瞄准方向向车体中心回缩 (用真实距离判断),
     // 避免炮口已在目标身后导致子弹直接飞过
+    const realD = Math.hypot(target.pos.x - pos.x, target.pos.z - pos.z);
     const muzzleD = Math.hypot(barrel.x - pos.x, barrel.z - pos.z) || 2.5;
-    const startD = Math.max(0.25, Math.min(muzzleD, len - (target.radius + 0.6)));
+    const startD = Math.max(0.25, Math.min(muzzleD, realD - (target.radius + 0.6)));
     const sx = pos.x + ux * startD, sz = pos.z + uz * startD;
-    const speed = 34 * s.projSpeed;
     for (let i = 0; i < shots; i++) {
       const spread = shots > 1 ? (i - (shots - 1) / 2) * 0.035 : rand(0.02, -0.02);
       const a = aim + spread;
@@ -84,17 +102,19 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const target = targetIn(32);
     if (!target) return;
     const barrel = tank.mgMuzzle ? tank.mgMuzzle.getWorldPosition(_v) : pos;
-    const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
+    const speed = 60 * s.projSpeed;
+    const aimPt = predictPos(pos.x, pos.z, target, speed);
+    const dx = aimPt.x - pos.x, dz = aimPt.z - pos.z;
     const len = Math.hypot(dx, dz) || 1;
     const ux = dx / len, uz = dz / len;
     const aim = Math.atan2(uz, ux);
+    const realD = Math.hypot(target.pos.x - pos.x, target.pos.z - pos.z);
     const muzzleD = Math.hypot(barrel.x - pos.x, barrel.z - pos.z) || 2.0;
-    const startD = Math.max(0.25, Math.min(muzzleD, len - (target.radius + 0.5)));
+    const startD = Math.max(0.25, Math.min(muzzleD, realD - (target.radius + 0.5)));
     const sx0 = pos.x + ux * startD, sz0 = pos.z + uz * startD;
     const perpX = -uz, perpZ = ux; // 双枪管横向错开
     const shots = 1 + (L >= 4 ? 1 : 0);
     const baseDmg = 5 * (1 + 0.25 * (L - 1)) * s.damage;
-    const speed = 60 * s.projSpeed;
     for (let i = 0; i < shots; i++) {
       const spread = rand(0.06, -0.06) + (L >= 4 ? 0.02 : 0);
       const a = aim + spread;
@@ -215,10 +235,11 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const dx = pos.x + Math.cos(a) * orbitR, dz = pos.z + Math.sin(a) * orbitR;
       state['cd_d' + i] = (state['cd_d' + i] ?? 0) - dt;
       if ((state['cd_d' + i] ?? 0) <= 0) {
-        state['cd_d' + i] = 0.5 / fr;
+        state['cd_d' + i] = 0.42 / fr;
         const t = targetIn(16);
         if (t) {
-          const ddx = t.pos.x - dx, ddz = t.pos.z - dz;
+          const ap = predictPos(dx, dz, t, 24);
+          const ddx = ap.x - dx, ddz = ap.z - dz;
           const len = Math.hypot(ddx, ddz) || 1;
           projectiles.spawnBullet({
             x: dx, y: 1.1, z: dz,
@@ -242,7 +263,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const cap = 5 + Math.min(6, L * 1.3);
     let active = 0;
     for (const m of projectiles.mines) if (m.active && m.owner === 'player') active++;
-    if (state.mineN >= 1.9 / fr / (L >= 3 ? 1.4 : 1) && active < cap) {
+    if (state.mineN >= 1.6 / fr / (L >= 3 ? 1.4 : 1) && active < cap) {
       state.mineN = 0;
       const pos = tank.root.position;
       const back = tank.root.rotation.y;
@@ -268,7 +289,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const len = Math.hypot(dx, dz) || 1;
     state.cd.flamer = (state.cd.flamer ?? 0) - dt;
     if (state.cd.flamer > 0) return;
-    state.cd.flamer = 0.08 / fr;
+    state.cd.flamer = 0.07 / fr;
     const baseDmg = 5 * (1 + 0.3 * (L - 1)) * s.damage;
     const burnDps = 4 * (1 + 0.5 * (L - 1)) * s.damage;
     const near = projectiles.query(pos.x, pos.z, range + 1);
@@ -307,7 +328,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const pos = tank.root.position;
     state.cd.tesla = (state.cd.tesla ?? 0) - dt * fr * (L >= 3 ? 1.4 : 1);
     if ((state.cd.tesla ?? 0) > 0) return;
-    state.cd.tesla = 0.4;
+    state.cd.tesla = 0.34;
     const dmg = 8 * (1 + 0.3 * (L - 1)) * s.damage;
     const near = projectiles.query(pos.x, pos.z, range + 1);
     let any = false;
@@ -368,28 +389,28 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.cannon > 0) {
       state.cd.cannon = (state.cd.cannon ?? 0) - dt;
       if ((state.cd.cannon ?? 0) <= 0) {
-        state.cd.cannon = 1.15 / fr / s.cooldown;
+        state.cd.cannon = 0.85 / fr / s.cooldown;
         fireCannon(G);
       }
     }
     if (s.wep.mg > 0) {
       state.cd.mg = (state.cd.mg ?? 0) - dt;
       if ((state.cd.mg ?? 0) <= 0) {
-        state.cd.mg = 0.13 / fr / s.cooldown / (1 + 0.2 * (s.wep.mg - 1));
+        state.cd.mg = 0.11 / fr / s.cooldown / (1 + 0.2 * (s.wep.mg - 1));
         fireMG(G);
       }
     }
     if (s.wep.missile > 0) {
       state.cd.missile = (state.cd.missile ?? 0) - dt;
       if ((state.cd.missile ?? 0) <= 0) {
-        state.cd.missile = 2.2 / fr / s.cooldown;
+        state.cd.missile = 1.8 / fr / s.cooldown;
         fireMissile(G);
       }
     }
     if (s.wep.laser > 0) {
       state.cd.laser = (state.cd.laser ?? 0) - dt;
       if ((state.cd.laser ?? 0) <= 0 && state.laserT <= 0) {
-        state.cd.laser = 2.4 / fr / s.cooldown * (s.wep.laser >= 4 ? 0.75 : 1);
+        state.cd.laser = 2.0 / fr / s.cooldown * (s.wep.laser >= 4 ? 0.75 : 1);
         state.laserT = 0.55 + 0.1 * (s.wep.laser - 1);
         state.laserSlot = (state.laserSlot + 1) % 6;
       }
@@ -398,7 +419,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.chain > 0) {
       state.cd.chain = (state.cd.chain ?? 0) - dt;
       if ((state.cd.chain ?? 0) <= 0) {
-        state.cd.chain = 1.7 / fr / s.cooldown * (s.wep.chain >= 4 ? 0.7 : 1);
+        state.cd.chain = 1.4 / fr / s.cooldown * (s.wep.chain >= 4 ? 0.7 : 1);
         fireChain(G);
       }
     }
@@ -409,14 +430,14 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.mortar > 0) {
       state.cd.mortar = (state.cd.mortar ?? 0) - dt;
       if ((state.cd.mortar ?? 0) <= 0) {
-        state.cd.mortar = 3.0 / fr / s.cooldown * (s.wep.mortar >= 3 ? 0.75 : 1);
+        state.cd.mortar = 2.5 / fr / s.cooldown * (s.wep.mortar >= 3 ? 0.75 : 1);
         fireMortar(G);
       }
     }
     if (s.wep.nova > 0) {
       state.cd.nova = (state.cd.nova ?? 0) - dt;
       if ((state.cd.nova ?? 0) <= 0) {
-        state.cd.nova = 3.6 / fr / s.cooldown * (s.wep.nova >= 3 ? 0.75 : 1);
+        state.cd.nova = 3.0 / fr / s.cooldown * (s.wep.nova >= 3 ? 0.75 : 1);
         fireNova(G);
       }
     }

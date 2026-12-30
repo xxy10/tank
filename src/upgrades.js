@@ -16,7 +16,7 @@ export const BASE_STATS = {
   area: 1, projSpeed: 1,
   crit: 0.05, critMult: 1.5,
   pierce: 0, multishot: 0,
-  pickup: 3.6, xpGain: 1,
+  pickup: 1.8, xpGain: 1,
   luck: 0, rerolls: 1,
   lifesteal: 0, thorns: 0,
   revive: 0,
@@ -138,9 +138,9 @@ statCard('spd2', '涡轮引擎 II', '🏎️', 'r2', '移动速度 +15%（可叠
 statCard('spd3', '涡轮引擎 III', '🏎️', 'r3', '移动速度 +24%（可叠加 I/II）', (s) => { s.speed *= 1.09; });
 statCard('accel1', '履带强化 I', '🔩', 'r2', '加速 +25%，转向 +20%', (s) => { s.accel *= 1.25; s.turnRate *= 1.2; });
 statCard('accel2', '履带强化 II', '🔩', 'r3', '加速 +50%，转向 +40%（可叠加 I）', (s) => { s.accel *= 1.25; s.turnRate *= 1.2; });
-statCard('pickup1', '磁力吸取 I', '🧲', 'r1', '拾取范围 +50%', (s) => { s.pickup *= 1.5; });
-statCard('pickup2', '磁力吸取 II', '🧲', 'r2', '拾取范围 +100%（可叠加 I）', (s) => { s.pickup *= 1.5; });
-statCard('pickup3', '磁力吸取 III', '🧲', 'r3', '拾取范围 +180%（可叠加 I/II）', (s) => { s.pickup *= 1.6; });
+statCard('pickup1', '磁力吸取 I', '🧲', 'r1', '拾取范围 +50%，吸附更远的碎片', (s) => { s.pickup *= 1.5; });
+statCard('pickup2', '磁力吸取 II', '🧲', 'r2', '拾取范围 +60%（可叠加 I）', (s) => { s.pickup *= 1.6; });
+statCard('pickup3', '磁力吸取 III', '🧲', 'r3', '拾取范围 +80%（可叠加 I/II）', (s) => { s.pickup *= 1.8; });
 statCard('xp1', '学习芯片 I', '🧠', 'r2', '经验获取 +15%', (s) => { s.xpGain *= 1.15; });
 statCard('xp2', '学习芯片 II', '🧠', 'r3', '经验获取 +30%（可叠加 I）', (s) => { s.xpGain *= 1.15; });
 statCard('xp3', '学习芯片 III', '🧠', 'r4', '经验获取 +50%（可叠加 I/II）', (s) => { s.xpGain *= 1.2; });
@@ -309,5 +309,6 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
 }
 
 export function xpNeed(level) {
-  return Math.floor(16 * Math.pow(level, 1.35) + 10);
+  // 前期升级极快 (1 级仅需 1 点经验, 2 级 3 点), 之后随等级平滑增长
+  return Math.max(1, Math.floor(1.1 * (level - 1) * (level - 1) + 1.2 * level));
 }

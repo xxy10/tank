@@ -34,6 +34,7 @@ export function createEnemySystem(world, fx, hooks) {
       shieldHp: def.shield ?? 0,
       shieldRegen: def.shieldRegen ?? 0,
       chargeT: 0, windT: 0,
+      vx: 0, vz: 0, // 实际移动速度 (供武器预判提前量)
       dead: false,
     };
     e.maxHp = e.hp;
@@ -394,6 +395,7 @@ export function createEnemySystem(world, fx, hooks) {
       // 麻痹
       if (e.stunT > 0) {
         e.bob += dt * 3;
+        e.vx = 0; e.vz = 0;
         resolveTankCollision(e, playerPos, yaw); // 被麻痹时也要被车体推开
         if (e.mesh) e.mesh.position.set(e.pos.x, e.pos.y + Math.sin(e.bob) * 0.05, e.pos.z);
         continue;
@@ -552,6 +554,7 @@ export function createEnemySystem(world, fx, hooks) {
       }
 
       // 移动
+      const prevX = e.pos.x, prevZ = e.pos.z;
       const pm = e.def.flying ? 0.55 : 1;
       if (e.chargeT <= 0 && e.windT <= 0) {
         const il = Math.hypot(mvx, mvz);
@@ -572,6 +575,8 @@ export function createEnemySystem(world, fx, hooks) {
 
       // 坦克碰撞箱: 敌人不能穿进车体, 沿车体表面滑动
       const tankGap = resolveTankCollision(e, playerPos, yaw);
+      // 记录实际速度 (供武器预判提前量)
+      if (dt > 1e-4) { e.vx = (e.pos.x - prevX) / dt; e.vz = (e.pos.z - prevZ) / dt; }
 
       // 动画与朝向
       e.bob += dt * (2 + spd * 0.25);
