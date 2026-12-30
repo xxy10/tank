@@ -511,10 +511,10 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     p.vel.z += (tvz - p.vel.z) * k;
     p.pos.x += p.vel.x * dt;
     p.pos.z += p.vel.z * dt;
-    // 朝向
+    // 朝向 (坦克模型局部 +X 为车头: rotation.y = atan2(-dz, dx) 使 +X 指向移动方向)
     const speed = Math.hypot(p.vel.x, p.vel.z);
     if (speed > 0.6) {
-      const targetYaw = Math.atan2(-p.vel.z, -p.vel.x);
+      const targetYaw = Math.atan2(-p.vel.z, p.vel.x);
       let diff = targetYaw - p.yaw;
       while (diff > Math.PI) diff -= TAU;
       while (diff < -Math.PI) diff += TAU;
@@ -544,7 +544,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       let turretYaw = 0;
       if (aim) {
         const dx = aim.pos.x - p.pos.x, dz = aim.pos.z - p.pos.z;
-        turretYaw = Math.atan2(-dz, -dx) - p.yaw;
+        // 炮管沿炮塔局部 +X 前伸: 世界朝向 atan2(-dz, dx), 减去车体朝向得到炮塔局部 rotation.y
+        turretYaw = Math.atan2(-dz, dx) - p.yaw;
       }
       tank.update(dt, {
         speed,

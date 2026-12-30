@@ -151,13 +151,17 @@ export function createTank(world) {
     for (const w of t.wheelsL) w.rotation.z += left * dt;
     for (const w of t.wheelsR) w.rotation.z += right * dt;
 
-    // 炮塔水平旋转 (阻尼追踪目标方位)
-    const yawErr = opts.turretYaw - t.turretYaw;
+    // 炮塔水平旋转 (阻尼追踪目标方位; 取最短旋向, 避免 ±π 处绕远路)
+    let yawErr = opts.turretYaw - t.turretYaw;
+    while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+    while (yawErr < -Math.PI) yawErr += Math.PI * 2;
     const maxStep = opts.turretSpeed * dt;
     t.turretYaw += Math.max(-maxStep, Math.min(maxStep, yawErr * 10 * dt));
+    if (t.turretYaw > Math.PI) t.turretYaw -= Math.PI * 2;
+    else if (t.turretYaw < -Math.PI) t.turretYaw += Math.PI * 2;
     if (t.turret) t.turret.rotation.y = t.turretYaw;
 
-    // 炮管俯仰 (炮塔局部 -Z 方向为炮管前伸方向; rotation.z 正=抬起)
+    // 炮管俯仰 (炮管沿炮塔局部 +X 前伸; rotation.z 正=抬起)
     const pitchErr = opts.gunPitch - t.gunPitch;
     t.gunPitch += pitchErr * Math.min(1, 8 * dt);
     if (t.gun) t.gun.rotation.z = t.gunPitch;
