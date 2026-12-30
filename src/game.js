@@ -11,7 +11,7 @@ import { clamp, rand, dist2, TAU } from './util.js';
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
 // ------------------------------------------------------------
 const BASE_POWER = (26 / 1.15) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
-const POWER_RAMP_TAU = 30; // 玩家输出系数爬升时间常数 (秒): 越大越慢
+const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
 const POWER_FACTOR_MAX = 3.2;
 export function estimatePowerRatio(s) {
   const w = s.wep || {};
@@ -93,8 +93,11 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     timeScale: 1,
   };
   G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
-  G._powerRatio = 1;  // 玩家输出倍率目标 (相对初始主炮, 升级后立即反映)
-  G._powerFactor = 1; // 实际生效的血量输出系数: 沿时间曲线缓慢爬升到目标值
+  G._powerRatio = 1;   // 玩家输出倍率 (相对初始主炮, 升级后立即反映)
+  G._powerFactor = 1;  // 实际生效的血量输出系数 (沿缓动曲线爬升)
+  G._powerFrom = 1;    // 当前这段爬升曲线的起点 (输出变化时 = 当时的当前系数)
+  G._powerTo = 1;      // 当前这段爬升曲线的目标值
+  G._powerElapsed = 0; // 当前爬升曲线已用时间 (秒)
 
   try {
     G.run.best = parseFloat(localStorage.getItem('steelstorm_best') || 0) || 0;
@@ -110,7 +113,13 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (G.state === 'playing' || G.state === 'levelup') {
       G.run.rerolls = Math.max(0, G.run.rerolls + (G.stats.rerolls - prevRerolls));
     }
-    G._powerRatio = estimatePowerRatio(G.stats);
+    const newRatio = estimatePowerRatio(G.stats);
+    // 玩家输出发生变化: 以当前已生效系数为起点, 立即重新计算目标并重定爬升曲线
+    if (Math.abs(newRatio - G._powerRatio) > 0.01) {
+      G._powerRatio = newRatio;
+      const newTarget = powerTarget();
+      if (Math.abs(newTarget - G._powerTo) > 0.001) resetPowerRamp();
+    }
   }
 
   /** 玩家输出系数目标值: 0.4 + 0.6*sqrt(输出倍率), 上限 3.2 */
@@ -119,11 +128,27 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     return Math.min(POWER_FACTOR_MAX, 0.4 + 0.6 * Math.sqrt(ratio));
   }
 
+  /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
+  function resetPowerRamp() {
+    G._powerFrom = clamp(G._powerFactor || 1, 1, POWER_FACTOR_MAX);
+    G._powerTo = powerTarget();
+    G._powerElapsed = 0;
+  }
+
+  /** 推进爬升曲线: 缓出曲线 (1-(1-k)^2), 起步稍快、越接近目标越慢 */
+  function advancePowerRamp(dt) {
+    if (G._powerElapsed >= POWER_RAMP_DUR) return;
+    G._powerElapsed = Math.min(POWER_RAMP_DUR, G._powerElapsed + dt);
+    const k = G._powerElapsed / POWER_RAMP_DUR;
+    const ease = 1 - (1 - k) * (1 - k);
+    G._powerFactor = G._powerFrom + (G._powerTo - G._powerFrom) * ease;
+  }
+
   /**
    * 动态难度: 敌人血量 = 时间曲线 × 开局折扣 × 玩家输出成长系数
    * - 开局 0.6 倍, 45 秒内平滑恢复到 1 倍 (前期敌人血量很少)
-   * - 玩家输出系数不立即生效: 每帧沿指数曲线缓慢逼近目标值 (时间常数 POWER_RAMP_TAU 秒),
-   *   升级后敌人血量逐步上升而不是瞬间乘以最终系数
+   * - 玩家输出系数不立即生效: 从当前系数沿缓出曲线缓慢爬到目标值 (POWER_RAMP_DUR 秒)
+   * - 爬升途中玩家输出若再次变化: 以当前系数为新起点重新计算目标, 继续平滑爬升
    */
   function dynamicDiff() {
     const t = G.run.time;
@@ -159,7 +184,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.bonusPick = false;
     G.spawnCards = [];
     G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
-    G._powerFactor = 1;
+    G._powerRatio = 1; G._powerFactor = 1;
+    G._powerFrom = 1; G._powerTo = 1; G._powerElapsed = POWER_RAMP_DUR;
     G.timeScale = 1;
     blackholes.length = 0;
     enemies.clearAll();
@@ -542,8 +568,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (G.state !== 'levelup') G.timeScale += (1 - G.timeScale) * Math.min(1, dtRaw * 2.5);
     // 时间缓流: 敌人移动/攻击速度 -12%
     const enemyScale = G.stats.timeWarp ? 0.88 : 1;
-    // 玩家输出系数沿曲线缓慢爬升 (不立即跳变到目标系数)
-    G._powerFactor += (powerTarget() - G._powerFactor) * (1 - Math.exp(-dtRaw / POWER_RAMP_TAU));
+    // 玩家输出系数沿曲线缓慢爬升 (输出变化时 recompute 已以当前系数为新起点重定曲线)
+    if (G.state === 'playing' || G.state === 'levelup') advancePowerRamp(dtRaw);
 
     if (G.state === 'playing') {
       R.time += dtRaw; // 时间用真实时间算难度
@@ -652,7 +678,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     },
     debugAddXp(v) { addXp(v || 100); },
     debugTime(t) { G.run.time = t; G.run.diff = dynamicDiff(); },
-    debugPower: () => ({ ratio: G._powerRatio, target: powerTarget(), factor: G._powerFactor, hpS: dynamicDiff().hpS }),
+    debugPower: () => ({ ratio: G._powerRatio, from: G._powerFrom, target: G._powerTo, factor: G._powerFactor, elapsed: G._powerElapsed, hpS: dynamicDiff().hpS }),
     debugGod() { G.player.hp = G.stats.maxHp; G.player.iframe = 999; },
     debugKillAll() {
       for (const e of enemies.list.slice()) if (!e.dead) enemies.damage(e, 1e9, {});
