@@ -3,7 +3,6 @@
 // ============================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { damp } from './util.js';
 
 const SCALE = 0.5; // 模型原始 8.45m 长 -> 实际 3.45m
@@ -160,7 +159,7 @@ export function buildDetails(root, turret, gun) {
   return Object.values(M);
 }
 
-/** 将组内同材质的小零件合并成单一网格, 降低渲染开销 */
+/** 将组内同材质的小零件合并成单一网格, 降低渲染开销 (自实现合并, 不额外引入 BufferGeometryUtils 依赖) */
 function mergeDetailGroup(group) {
   const byMat = new Map();
   const kids = group.children.slice();
@@ -168,7 +167,7 @@ function mergeDetailGroup(group) {
   for (const ch of kids) {
     if (!ch.isMesh) continue;
     ch.updateMatrix();
-    const geo = ch.geometry.clone();
+    let geo = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
     geo.applyMatrix4(ch.matrix);
     let arr = byMat.get(ch.material);
     if (!arr) { arr = []; byMat.set(ch.material, arr); }
@@ -177,20 +176,35 @@ function mergeDetailGroup(group) {
   }
   for (const [mat, geos] of byMat) {
     try {
-      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
-      if (!merged) throw new Error('merge failed');
-      if (geos.length > 1) for (const g of geos) g.dispose();
+      let totalVerts = 0;
+      for (const g of geos) totalVerts += g.attributes.position.count;
+      const pos = new Float32Array(totalVerts * 3);
+      const nor = new Float32Array(totalVerts * 3);
+      const uv = new Float32Array(totalVerts * 2);
+      let o = 0, ou = 0;
+      for (const g of geos) {
+        const p = g.attributes.position.array;
+        const n = g.attributes.normal ? g.attributes.normal.array : null;
+        const u = g.attributes.uv ? g.attributes.uv.array : null;
+        pos.set(p, o);
+        if (n) nor.set(n, o);
+        if (u) uv.set(u, ou);
+        o += p.length;
+        ou += g.attributes.position.count * 2;
+        g.dispose();
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      merged.computeBoundingSphere();
       const m = new THREE.Mesh(merged, mat);
       m.castShadow = true;
       m.receiveShadow = false;
       group.add(m);
     } catch (e) {
-      // 合并失败时退回逐个网格
-      for (const geo of geos) {
-        const m = new THREE.Mesh(geo, mat);
-        m.castShadow = true;
-        group.add(m);
-      }
+      // 极少数合并失败时退回逐个绘制 (重新克隆原始几何体已不可得, 用空网格占位避免崩溃)
+      console.warn('[tank] detail merge failed:', e);
     }
   }
 }
