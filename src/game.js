@@ -7,6 +7,72 @@ import { BASE_STATS, recomputeStats, drawThree } from './upgrades.js';
 import { sfx } from './audio.js';
 import { clamp, rand, dist2, TAU } from './util.js';
 
+// ------------------------------------------------------------
+// 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
+// ------------------------------------------------------------
+const BASE_POWER = (26 / 1.15) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
+export function estimatePowerRatio(s) {
+  const w = s.wep || {};
+  const dmg = s.damage || 1;
+  const fr = s.fireRate || 1;
+  const cd = s.cooldown || 1;
+  const critMul = 1 + (s.crit || 0) * ((s.critMult || 1.5) - 1); // 暴击期望
+  let dps = 0;
+
+  if (w.cannon > 0) {
+    const L = w.cannon;
+    const shots = 1 + (s.multishot || 0) + (L >= 4 ? 1 : 0);
+    const per = 26 * (1 + 0.35 * (L - 1)) * dmg * critMul;
+    dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * fr * cd / 1.15;
+  }
+  if (w.mg > 0) {
+    const L = w.mg;
+    const per = 5 * (1 + 0.25 * (L - 1)) * dmg * critMul;
+    const multi = 1 + 0.25 * (s.pierce || 0) + (L >= 3 ? 0.2 : 0);
+    const rate = (fr * cd / 0.13 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1);
+    dps += per * multi * rate;
+  }
+  if (w.missile > 0) {
+    const L = w.missile;
+    dps += 22 * (1 + 0.3 * (L - 1)) * dmg * critMul * (1 + L) * (fr * cd / 2.2);
+  }
+  if (w.laser > 0) {
+    const L = w.laser;
+    const active = 0.55 + 0.1 * (L - 1);
+    const cdL = 2.4 / fr / cd * (L >= 4 ? 0.75 : 1);
+    dps += 7 * (1 + 0.3 * (L - 1)) * dmg / 0.07 * (active / (active + cdL)) * 1.6;
+  }
+  if (w.chain > 0) {
+    const L = w.chain;
+    dps += 14 * (1 + 0.3 * (L - 1)) * dmg * Math.min(4, 2 + L) / (1.7 / fr / cd * (L >= 4 ? 0.7 : 1));
+  }
+  if (w.drone > 0) {
+    const L = w.drone;
+    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * critMul * L * fr / 0.5;
+  }
+  if (w.mine > 0) {
+    const L = w.mine;
+    dps += 45 * (1 + 0.3 * (L - 1)) * dmg * (L >= 5 ? 2 : 1) / (1.9 / fr / (L >= 3 ? 1.4 : 1)) * 0.5;
+  }
+  if (w.flamer > 0) {
+    const L = w.flamer;
+    dps += 5 * (1 + 0.3 * (L - 1)) * dmg / 0.08 * fr * (0.6 + 0.15 * (L - 1));
+  }
+  if (w.tesla > 0) {
+    const L = w.tesla;
+    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * fr * (L >= 3 ? 1.4 : 1) * 2.0;
+  }
+  if (w.mortar > 0) {
+    const L = w.mortar;
+    dps += 30 * (1 + 0.3 * (L - 1)) * dmg * (1 + L) * 1.5 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1));
+  }
+  if (w.nova > 0) {
+    const L = w.nova;
+    dps += 18 * (1 + 0.35 * (L - 1)) * dmg * 1.8 / (3.6 / fr / cd * (L >= 3 ? 0.75 : 1));
+  }
+  return dps / BASE_POWER;
+}
+
 export function createGame(world, fx, tank, enemies, projectiles, weapons, pickups, ui) {
   const G = {
     world, fx, tank, enemies, projectiles, weapons, pickups, ui,
@@ -25,6 +91,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     timeScale: 1,
   };
   G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
+  G._powerRatio = 1; // 玩家输出倍率 (相对初始主炮)
 
   try {
     G.run.best = parseFloat(localStorage.getItem('steelstorm_best') || 0) || 0;
@@ -40,6 +107,22 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (G.state === 'playing' || G.state === 'levelup') {
       G.run.rerolls = Math.max(0, G.run.rerolls + (G.stats.rerolls - prevRerolls));
     }
+    G._powerRatio = estimatePowerRatio(G.stats);
+  }
+
+  /**
+   * 动态难度: 敌人血量 = 时间曲线 × 开局折扣 × 玩家输出成长系数
+   * - 开局 0.6 倍, 45 秒内平滑恢复到 1 倍 (前期敌人血量很少)
+   * - 玩家输出倍率 ratio 按 0.4 + 0.6*sqrt(ratio) 折算血量系数 (上限 3.2):
+   *   输出越高敌人越肉, 但增速慢于玩家 → 变强有手感, 难度又不会停滞
+   */
+  function dynamicDiff() {
+    const t = G.run.time;
+    const d = difficultyAt(t);
+    const early = 0.6 + 0.4 * clamp(t / 45, 0, 1);
+    const ratio = Math.max(1, G._powerRatio || 1);
+    const power = Math.min(3.2, 0.4 + 0.6 * Math.sqrt(ratio));
+    return { ...d, hpS: d.hpS * early * power };
   }
 
   // ---------------- 状态切换 ----------------
@@ -76,6 +159,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     weapons.clear();
     recompute();
     G.run.rerolls = G.stats.rerolls;
+    G.run.diff = dynamicDiff();
     tank.root.visible = true;
     tank.root.position.set(0, 0, 0);
     tank.root.rotation.y = 0;
@@ -311,7 +395,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   // ---------------- 生成器 ----------------
   function spawner(dt) {
     const R = G.run;
-    R.diff = difficultyAt(R.time);
+    R.diff = dynamicDiff();
     R.waveLabel = waveLabel(R.time);
     R.spawnTimer -= dt;
     if (R.spawnTimer <= 0) {
@@ -420,7 +504,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
 
     // 炮塔自动瞄准 (取最近敌人)
     if (tank.turret) {
-      const aim = enemies.nearest(6, p.pos, (e) => !e.isBoss && !e.dead)[0];
+      // 自动索敌: 炮塔与所有武器统一锁定最近的敌人 (含 Boss)
+      const aim = enemies.nearest(1, p.pos)[0];
       let turretYaw = 0;
       if (aim) {
         const dx = aim.pos.x - p.pos.x, dz = aim.pos.z - p.pos.z;
@@ -548,14 +633,15 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     setState,
     damagePlayer,
     debugSpawn(id, n) {
-      const diff = difficultyAt(G.run.time);
+      const diff = dynamicDiff();
       for (let i = 0; i < (n || 1); i++) {
         const pos = enemies.ringPos(G.player.pos, 10, 14);
         enemies.spawn(id, pos, false, diff);
       }
     },
     debugAddXp(v) { addXp(v || 100); },
-    debugTime(t) { G.run.time = t; G.run.diff = difficultyAt(t); },
+    debugTime(t) { G.run.time = t; G.run.diff = dynamicDiff(); },
+    debugPower: () => ({ ratio: G._powerRatio, hpS: dynamicDiff().hpS }),
     debugGod() { G.player.hp = G.stats.maxHp; G.player.iframe = 999; },
     debugKillAll() {
       for (const e of enemies.list.slice()) if (!e.dead) enemies.damage(e, 1e9, {});

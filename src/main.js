@@ -274,4 +274,5 @@ window.__steel = {
   G: () => game.G,
   gamepad: () => gp.state,
   view: (i) => toggleView(i),
+  power: () => game.debugPower(),
 };
