@@ -538,7 +538,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       R.time += dtRaw; // 时间用真实时间算难度
       updatePlayer(dt);
       G.weapons.update(G, dt);
-      G.enemies.update(dt * enemyScale, G.player.pos, 1.2);
+      G.enemies.update(dt * enemyScale, G.player.pos, 1.2, G.player.yaw);
       G.projectiles.update(dt, G.player.pos, G.stats);
       G.pickups.update(dt, G.player.pos, G.stats.pickup, (v) => addXp(v * G.stats.xpGain), onSpecial);
       if (G.state === 'playing') spawner(dtRaw);
@@ -564,10 +564,10 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.ui.updateHUD(G, G.stats);
     } else if (G.state === 'levelup') {
       // 慢动作下继续渲染世界
-      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2);
+      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2, G.player.yaw);
       G.ui.updateHUD(G, G.stats);
     } else if (G.state === 'dying') {
-      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2);
+      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2, G.player.yaw);
     }
 
     G.world.updateCamera(G.player.pos, dtRaw, { leadX: G.player.vel.x * 0.12, leadZ: G.player.vel.z * 0.12 });

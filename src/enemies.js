@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ENEMY_DEFS, difficultyAt } from './enemyDefs.js';
 import { buildEnemyMesh } from './enemyMeshes.js';
-import { rand, randInt, TAU, dist2, SpatialHash } from './util.js';
+import { rand, randInt, TAU, SpatialHash } from './util.js';
 
 export function createEnemySystem(world, fx, hooks) {
   let hooksRef = hooks;
@@ -292,9 +292,68 @@ export function createEnemySystem(world, fx, hooks) {
     }
   }
 
+  // ---------------- 玩家坦克碰撞体 (XZ 平面 OBB) ----------------
+  // 坦克模型车体: 长 3.5m (局部 +X 为车头) × 宽 1.9m, 碰撞箱略收一点避免视觉缝隙
+  const TANK_HALF_L = 1.72;
+  const TANK_HALF_W = 0.95;
+
+  /** 只读: 敌人表面到坦克车体的间隙 (0=贴住, >0=有间隙, <0=穿透) */
+  function tankGapAt(x, z, r, playerPos, yaw) {
+    const dx = x - playerPos.x, dz = z - playerPos.z;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const lx = dx * c - dz * s;   // 车体局部: 前(+)/后(-)
+    const lz = dx * s + dz * c;   // 车体局部: 侧向
+    const px = Math.max(-TANK_HALF_L, Math.min(TANK_HALF_L, lx));
+    const pz = Math.max(-TANK_HALF_W, Math.min(TANK_HALF_W, lz));
+    const ox = lx - px, oz = lz - pz;
+    const d = Math.hypot(ox, oz);
+    if (d > 1e-6) return d - r;
+    // 圆心已在车体内: 返回负的剩余穿透深度
+    return -(Math.min(TANK_HALF_L - Math.abs(lx), TANK_HALF_W - Math.abs(lz)) + r);
+  }
+
+  /** 把敌人从坦克车体碰撞箱推出 (沿最近面法线, 自然贴边滑动), 返回推出后的间隙 */
+  function resolveTankCollision(e, playerPos, yaw) {
+    const r = e.radius;
+    const dx = e.pos.x - playerPos.x, dz = e.pos.z - playerPos.z;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const px = Math.max(-TANK_HALF_L, Math.min(TANK_HALF_L, lx));
+    const pz = Math.max(-TANK_HALF_W, Math.min(TANK_HALF_W, lz));
+    const ox = lx - px, oz = lz - pz;
+    const d = Math.hypot(ox, oz);
+    let nlx = lx, nlz = lz;
+    let gap;
+    if (d > 1e-6) {
+      gap = d - r;
+      if (gap < 0) {
+        const k = r / d;
+        nlx = px + ox * k;
+        nlz = pz + oz * k;
+        gap = 0;
+      }
+    } else {
+      // 圆心已在车体内部: 沿最近的一面推出
+      const dl = lx + TANK_HALF_L, dr = TANK_HALF_L - lx;
+      const db = lz + TANK_HALF_W, df = TANK_HALF_W - lz;
+      const m = Math.min(dl, dr, db, df);
+      if (m === dl) nlx = -TANK_HALF_L - r;
+      else if (m === dr) nlx = TANK_HALF_L + r;
+      else if (m === db) nlz = -TANK_HALF_W - r;
+      else nlz = TANK_HALF_W + r;
+      gap = 0;
+    }
+    if (nlx !== lx || nlz !== lz) {
+      e.pos.x = playerPos.x + nlx * c + nlz * s;
+      e.pos.z = playerPos.z - nlx * s + nlz * c;
+    }
+    return gap;
+  }
+
   // ---------------- 主更新 ----------------
-  function update(dt, playerPos, playerRadius) {
-    const pr = playerRadius || 1.2;
+  function update(dt, playerPos, playerRadius, playerYaw) {
+    const yaw = playerYaw || 0;
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i];
       if (e.dead) continue;
@@ -333,6 +392,7 @@ export function createEnemySystem(world, fx, hooks) {
       // 麻痹
       if (e.stunT > 0) {
         e.bob += dt * 3;
+        resolveTankCollision(e, playerPos, yaw); // 被麻痹时也要被车体推开
         if (e.mesh) e.mesh.position.set(e.pos.x, e.pos.y + Math.sin(e.bob) * 0.05, e.pos.z);
         continue;
       }
@@ -403,8 +463,9 @@ export function createEnemySystem(world, fx, hooks) {
         }
       } else if (beh === 'exploder') {
         mvx = nx; mvz = nz;
-        const triggerR = e.def.fuse ? e.radius + 1.2 : e.radius + 0.6;
-        if (dpd < triggerR) {
+        // 按到车体表面的间隙触发 (含碰撞箱), 而不是到圆心的距离
+        const triggerGap = e.def.fuse ? 1.2 : 0.6;
+        if (tankGapAt(e.pos.x, e.pos.z, e.radius, playerPos, yaw) < triggerGap) {
           hooksRef.shockwave(e.pos.x, e.pos.z, { radius: e.def.explodes.radius, dmg: e.def.explodes.dmg });
           fx.explode(e.pos.x, e.pos.z, { radius: e.def.explodes.radius, color: 0xff5a1e, shake: 0.25 });
           kill(e, { noSplit: true });
@@ -507,6 +568,9 @@ export function createEnemySystem(world, fx, hooks) {
         e.knockZ *= decay;
       }
 
+      // 坦克碰撞箱: 敌人不能穿进车体, 沿车体表面滑动
+      const tankGap = resolveTankCollision(e, playerPos, yaw);
+
       // 动画与朝向
       e.bob += dt * (2 + spd * 0.25);
       if (e.mesh) {
@@ -522,13 +586,10 @@ export function createEnemySystem(world, fx, hooks) {
         }
       }
 
-      // 接触伤害
-      if (e.touch > 0 && e.touchCd <= 0) {
-        const rr = e.radius + pr;
-        if (dist2(e.pos.x, e.pos.z, playerPos.x, playerPos.z) < rr * rr) {
-          e.touchCd = 0.7;
-          hooksRef.onTouch(e);
-        }
+      // 接触伤害 (按到车体碰撞箱的间隙判定)
+      if (e.touch > 0 && e.touchCd <= 0 && tankGap < 0.35) {
+        e.touchCd = 0.7;
+        hooksRef.onTouch(e);
       }
     }
 
