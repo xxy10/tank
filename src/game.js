@@ -11,6 +11,8 @@ import { clamp, rand, dist2, TAU } from './util.js';
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
 // ------------------------------------------------------------
 const BASE_POWER = (26 / 1.15) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
+const POWER_RAMP_TAU = 30; // 玩家输出系数爬升时间常数 (秒): 越大越慢
+const POWER_FACTOR_MAX = 3.2;
 export function estimatePowerRatio(s) {
   const w = s.wep || {};
   const dmg = s.damage || 1;
@@ -91,7 +93,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     timeScale: 1,
   };
   G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
-  G._powerRatio = 1; // 玩家输出倍率 (相对初始主炮)
+  G._powerRatio = 1;  // 玩家输出倍率目标 (相对初始主炮, 升级后立即反映)
+  G._powerFactor = 1; // 实际生效的血量输出系数: 沿时间曲线缓慢爬升到目标值
 
   try {
     G.run.best = parseFloat(localStorage.getItem('steelstorm_best') || 0) || 0;
@@ -110,18 +113,23 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G._powerRatio = estimatePowerRatio(G.stats);
   }
 
+  /** 玩家输出系数目标值: 0.4 + 0.6*sqrt(输出倍率), 上限 3.2 */
+  function powerTarget() {
+    const ratio = Math.max(1, G._powerRatio || 1);
+    return Math.min(POWER_FACTOR_MAX, 0.4 + 0.6 * Math.sqrt(ratio));
+  }
+
   /**
    * 动态难度: 敌人血量 = 时间曲线 × 开局折扣 × 玩家输出成长系数
    * - 开局 0.6 倍, 45 秒内平滑恢复到 1 倍 (前期敌人血量很少)
-   * - 玩家输出倍率 ratio 按 0.4 + 0.6*sqrt(ratio) 折算血量系数 (上限 3.2):
-   *   输出越高敌人越肉, 但增速慢于玩家 → 变强有手感, 难度又不会停滞
+   * - 玩家输出系数不立即生效: 每帧沿指数曲线缓慢逼近目标值 (时间常数 POWER_RAMP_TAU 秒),
+   *   升级后敌人血量逐步上升而不是瞬间乘以最终系数
    */
   function dynamicDiff() {
     const t = G.run.time;
     const d = difficultyAt(t);
     const early = 0.6 + 0.4 * clamp(t / 45, 0, 1);
-    const ratio = Math.max(1, G._powerRatio || 1);
-    const power = Math.min(3.2, 0.4 + 0.6 * Math.sqrt(ratio));
+    const power = clamp(G._powerFactor || 1, 1, POWER_FACTOR_MAX);
     return { ...d, hpS: d.hpS * early * power };
   }
 
@@ -151,6 +159,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.bonusPick = false;
     G.spawnCards = [];
     G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
+    G._powerFactor = 1;
     G.timeScale = 1;
     blackholes.length = 0;
     enemies.clearAll();
@@ -533,6 +542,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (G.state !== 'levelup') G.timeScale += (1 - G.timeScale) * Math.min(1, dtRaw * 2.5);
     // 时间缓流: 敌人移动/攻击速度 -12%
     const enemyScale = G.stats.timeWarp ? 0.88 : 1;
+    // 玩家输出系数沿曲线缓慢爬升 (不立即跳变到目标系数)
+    G._powerFactor += (powerTarget() - G._powerFactor) * (1 - Math.exp(-dtRaw / POWER_RAMP_TAU));
 
     if (G.state === 'playing') {
       R.time += dtRaw; // 时间用真实时间算难度
@@ -641,7 +652,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     },
     debugAddXp(v) { addXp(v || 100); },
     debugTime(t) { G.run.time = t; G.run.diff = dynamicDiff(); },
-    debugPower: () => ({ ratio: G._powerRatio, hpS: dynamicDiff().hpS }),
+    debugPower: () => ({ ratio: G._powerRatio, target: powerTarget(), factor: G._powerFactor, hpS: dynamicDiff().hpS }),
     debugGod() { G.player.hp = G.stats.maxHp; G.player.iframe = 999; },
     debugKillAll() {
       for (const e of enemies.list.slice()) if (!e.dead) enemies.damage(e, 1e9, {});
