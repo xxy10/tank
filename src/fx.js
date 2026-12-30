@@ -396,7 +396,7 @@ export function createFX(world) {
       this.burst(x, 0.6, z, { count: Math.round(16 * big + 6), color, speedMin: 3, speedMax: 12 * big, size: 0.42, life: 0.55 });
       this.burst(x, 0.6, z, { count: Math.round(8 * big), color: 0xfff0c8, speedMin: 6, speedMax: 18, size: 0.26, life: 0.35, gravity: 10 });
       if (opts.smoke !== false) this.smokePuff(x, 0.5, z, { count: Math.round(4 * big), size: 1.2 * big, color: 0x1c1f2a });
-      world.shake(0.32 * big + (opts.shake || 0));
+      // 爆炸不再触发屏幕抖动 (仅保留轻微镜头推进)
       world.fovKick(0.5 * big);
     },
 
@@ -481,7 +481,6 @@ export function createFX(world) {
       this.burst(x, 1.2, z, { count: 90, color: 0xffb060, speedMin: 4, speedMax: 22, size: 0.5, life: 0.9 });
       this.burst(x, 1.2, z, { count: 50, color: 0xfff0c8, speedMin: 6, speedMax: 26, size: 0.34, life: 0.6, gravity: 12 });
       this.smokePuff(x, 1, z, { count: 16, size: 2.4, spread: 3.2, color: 0x1c1f2a });
-      world.shake(1.1);
       world.flash(0.45);
       world.fovKick(2.5);
     },

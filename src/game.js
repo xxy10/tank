@@ -254,7 +254,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.projectiles.explodeDamage(G.player.pos.x, G.player.pos.z, radius, dmg, {});
     G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: radius, dur: 0.45, color, opacity: 1 });
     G.fx.explode(G.player.pos.x, G.player.pos.z, { radius: radius * 0.7, color });
-    world.shake(0.4);
     sfx.explosion(1.2);
   }
 
@@ -263,7 +262,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.timeScale = 0.25;
     G.fx.explode(G.player.pos.x, G.player.pos.z, { radius: 6, color: 0xff8a1e });
     G.fx.explode(G.player.pos.x + 1.5, G.player.pos.z - 1.2, { radius: 3.5, color: 0xffd166 });
-    world.shake(1);
     tank.root.visible = false;
     sfx.die();
     setTimeout(() => {
@@ -301,7 +299,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.run.bossTimer = G.run.time + 120;
       G.run.bossIndex++;
       world.flash(0.35);
-      world.shake(0.6);
       if (sfx.bigExplosion) sfx.bigExplosion();
       ui.toastBig('BOSS 已被击毁', `${e.def.name} DOWN`);
     }
@@ -445,7 +442,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       for (const b of G.projectiles.ebullets) { b.active = false; b.mesh.visible = false; }
       G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: 40, dur: 0.7, color: 0xffd166, opacity: 1 });
       world.flash(0.8);
-      world.shake(0.8);
       sfx.explosion(1.5);
       ui.toastBig('核弹清洗', 'NUKE SWEEP');
     } else if (kind === 'chest') {
