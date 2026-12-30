@@ -2,7 +2,7 @@
 // projectiles.js — 弹丸系统: 玩家弹 / 敌弹 / 爆炸伤害 / 预警圈 / 地雷
 // ============================================================
 import * as THREE from 'three';
-import { dist2, TAU, rand } from './util.js';
+import { pointSegDist2, TAU, rand } from './util.js';
 import { sfx } from './audio.js';
 
 export function createProjectiles(world, fx, enemies) {
@@ -237,6 +237,8 @@ export function createProjectiles(world, fx, enemies) {
         b.target = null;
       }
 
+      // 线段扫掠起点 (低帧率/高速弹也不会穿过敌人)
+      const px = b.x, pz = b.z;
       b.x += b.vx * dt;
       b.z += b.vz * dt;
       b.mesh.position.set(b.x, b.y, b.z);
@@ -245,13 +247,14 @@ export function createProjectiles(world, fx, enemies) {
       const dxp = b.x - playerPos.x, dzp = b.z - playerPos.z;
       if (dxp * dxp + dzp * dzp > 55 * 55) { b.active = false; b.mesh.visible = false; continue; }
 
-      // 命中检测
-      const near = api.query(b.x, b.z, b.radius + 1.2);
+      // 命中检测 (线段扫掠: 判断敌人中心到 上一帧->本帧 线段的最短距离)
+      const segHalf = Math.hypot(b.x - px, b.z - pz) * 0.5;
+      const near = api.query((px + b.x) * 0.5, (pz + b.z) * 0.5, segHalf + b.radius);
       for (const e of near) {
         if (e.dead || e.state === 'spawn') continue;
         if (b.hitSet && b.hitSet.has(e)) continue;
         const rr = b.radius + e.radius;
-        if (dist2(b.x, b.z, e.pos.x, e.pos.z) > rr * rr) continue;
+        if (pointSegDist2(e.pos.x, e.pos.z, px, pz, b.x, b.z).d2 > rr * rr) continue;
         if (b.hitSet) b.hitSet.add(e);
         const impact = b.kind === 'rocket' || b.kind === 'missile' || b.radius > 0.4;
         if (impact) {
@@ -286,6 +289,7 @@ export function createProjectiles(world, fx, enemies) {
     for (const b of ebullets) {
       if (!b.active) continue;
       b.life -= dt;
+      const px = b.x, pz = b.z;
       b.x += b.vx * dt;
       b.z += b.vz * dt;
       b.mesh.position.set(b.x, b.y, b.z);
@@ -294,7 +298,8 @@ export function createProjectiles(world, fx, enemies) {
       if (b.life <= 0 || dx * dx + dz * dz > 55 * 55) {
         b.active = false; b.mesh.visible = false; continue;
       }
-      if (dx * dx + dz * dz < hitR * hitR) {
+      // 线段扫掠命中玩家
+      if (pointSegDist2(playerPos.x, playerPos.z, px, pz, b.x, b.z).d2 < hitR * hitR) {
         b.active = false; b.mesh.visible = false;
         hooksRef.onPlayerHit({ dmg: b.dmg, x: b.x, z: b.z, color: b.color });
         continue;

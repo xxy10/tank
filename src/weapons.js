@@ -50,22 +50,28 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const baseDmg = 26 * (1 + 0.35 * (L - 1)) * s.damage;
     const barrel = tank.getMuzzleWorld(_v);
     const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
-    const yaw = Math.atan2(-dz, -dx);
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const aim = Math.atan2(uz, ux);
+    // 出弹点: 正常取炮口位置; 目标贴脸时沿瞄准方向向车体中心回缩,
+    // 避免炮口已在目标身后导致子弹直接飞过
+    const muzzleD = Math.hypot(barrel.x - pos.x, barrel.z - pos.z) || 2.5;
+    const startD = Math.max(0.25, Math.min(muzzleD, len - (target.radius + 0.6)));
+    const sx = pos.x + ux * startD, sz = pos.z + uz * startD;
+    const speed = 34 * s.projSpeed;
     for (let i = 0; i < shots; i++) {
       const spread = shots > 1 ? (i - (shots - 1) / 2) * 0.035 : rand(0.02, -0.02);
-      const a = yaw + spread;
-      const speed = 34 * s.projSpeed;
+      const a = aim + spread;
       projectiles.spawnBullet({
-        x: barrel.x, y: barrel.y + 0.15, z: barrel.z,
-        vx: -Math.cos(a) * speed, vz: -Math.sin(a) * speed,
+        x: sx, y: barrel.y + 0.15, z: sz,
+        vx: Math.cos(a) * speed, vz: Math.sin(a) * speed,
         dmg: baseDmg, radius: 0.35, kind: 'rocket',
         color: 0xffc060, size: 0.34,
         crit: Math.random() < s.crit,
         sparkColor: 0xffd080,
       });
     }
-    const mz = barrel;
-    fx.muzzleFlash(mz.x, mz.y, mz.z, -Math.cos(yaw), -Math.sin(yaw), 0xffb347, 1 + L * 0.08);
+    fx.muzzleFlash(barrel.x, barrel.y, barrel.z, ux, uz, 0xffb347, 1 + L * 0.08);
     tank.kickRecoil(0.28 + L * 0.04);
     world.shake(0.06 + L * 0.012);
     sfx.shoot();
@@ -79,22 +85,29 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (!target) return;
     const barrel = tank.mgMuzzle ? tank.mgMuzzle.getWorldPosition(_v) : pos;
     const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
-    const yaw = Math.atan2(-dz, -dx);
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const aim = Math.atan2(uz, ux);
+    const muzzleD = Math.hypot(barrel.x - pos.x, barrel.z - pos.z) || 2.0;
+    const startD = Math.max(0.25, Math.min(muzzleD, len - (target.radius + 0.5)));
+    const sx0 = pos.x + ux * startD, sz0 = pos.z + uz * startD;
+    const perpX = -uz, perpZ = ux; // 双枪管横向错开
     const shots = 1 + (L >= 4 ? 1 : 0);
     const baseDmg = 5 * (1 + 0.25 * (L - 1)) * s.damage;
+    const speed = 60 * s.projSpeed;
     for (let i = 0; i < shots; i++) {
       const spread = rand(0.06, -0.06) + (L >= 4 ? 0.02 : 0);
-      const a = yaw + spread;
-      const speed = 60 * s.projSpeed;
+      const a = aim + spread;
+      const off = shots > 1 ? (i ? 0.18 : -0.18) : 0;
       projectiles.spawnBullet({
-        x: barrel.x + (i ? 0.18 : -0.18), y: barrel.y, z: barrel.z + (i ? 0.1 : -0.1),
-        vx: -Math.cos(a) * speed, vz: -Math.sin(a) * speed,
+        x: sx0 + perpX * off, y: barrel.y, z: sz0 + perpZ * off,
+        vx: Math.cos(a) * speed, vz: Math.sin(a) * speed,
         dmg: baseDmg, radius: 0.14, color: 0xffe9b0, size: 0.12,
         pierce: s.pierce + (L >= 3 ? 1 : 0),
         crit: Math.random() < s.crit,
       });
     }
-    fx.muzzleFlash(barrel.x, barrel.y, barrel.z, -Math.cos(yaw), -Math.sin(yaw), 0xffd080, 0.55);
+    fx.muzzleFlash(barrel.x, barrel.y, barrel.z, ux, uz, 0xffd080, 0.55);
     sfx.mg();
   }
 

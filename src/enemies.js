@@ -133,7 +133,9 @@ export function createEnemySystem(world, fx, hooks) {
 
   // ---------------- 查询 ----------------
   // 空间哈希 (每帧在 update 末尾重建): 半径查询从 O(n) 全表扫描降为邻近格子
+  // 网格内只放半径 <= 1.5 的敌人, 查询时按该上限外扩, 保证边缘不会漏检
   const hash = new SpatialHash(4);
+  const HASH_MAX_RADIUS = 1.5;
   const bigList = []; // 大体积敌人 (Boss/巨像) 单独线性保留, 避免跨格漏检
   let hashValid = false;
   function rebuildHash() {
@@ -141,14 +143,14 @@ export function createEnemySystem(world, fx, hooks) {
     bigList.length = 0;
     for (const e of list) {
       if (e.dead || e.state === 'spawn') continue;
-      if (e.radius > 2.4 || e.isBoss) bigList.push(e);
+      if (e.radius > HASH_MAX_RADIUS || e.isBoss) bigList.push(e);
       else hash.insert(e);
     }
     hashValid = true;
   }
   function query(x, z, r) {
     if (!hashValid) rebuildHash();
-    const out = hash.query(x, z, r);
+    const out = hash.query(x, z, r + HASH_MAX_RADIUS);
     for (const e of bigList) {
       if (!e.dead && e.state !== 'spawn') out.push(e);
     }
