@@ -63,7 +63,7 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bg0); co
 /* ---- 顶部中央 ---- */
 #hud-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
 #timer { font-size: 34px; font-weight: 800; letter-spacing: 3px; color: #fff; text-shadow: 0 0 18px rgba(92, 225, 255, .65), 0 2px 4px #000; font-variant-numeric: tabular-nums; line-height: 1.05; }
-#wave-label { font-size: 11px; letter-spacing: 3px; color: var(--cyan); opacity: .9; margin-top: 1px; text-shadow: 0 0 8px rgba(92, 225, 255, .6); }
+#wave-label { font-size: 11px; letter-spacing: 2px; color: var(--cyan); opacity: .9; margin-top: 1px; text-shadow: 0 0 8px rgba(92, 225, 255, .6); white-space: nowrap; }
 #boss-bar { margin: 8px auto 0; width: 460px; max-width: 70vw; padding: 7px 12px 8px; border-radius: 10px; background: rgba(20, 5, 10, .8); border: 1px solid rgba(255, 70, 70, .55); box-shadow: 0 0 20px rgba(255, 50, 50, .25); backdrop-filter: blur(4px); }
 #boss-bar.hidden { display: none; }
 #boss-name { font-size: 12px; letter-spacing: 2px; color: #ff9a9a; font-weight: 700; margin-bottom: 4px; text-shadow: 0 0 8px rgba(255, 70, 70, .7); }

@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { clamp, damp, lerp, rand } from './util.js';
+import { BIOMES, biomeAt } from './biomes.js';
 
 // -------------------- 视角预设 --------------------
 // 所有视角共用同一跟随逻辑, 只混合相机偏移/注视点/FOV
@@ -32,6 +33,8 @@ uniform float uTime;
 uniform vec3 uPlayer;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform vec3 uBaseColor;
+uniform vec3 uAccent;
 
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise2(vec2 p) {
@@ -46,28 +49,28 @@ float gridLine(vec2 p, float cell, float width) {
 }
 void main() {
   vec2 p = vWorld.xz;
-  vec3 base = vec3(0.042, 0.056, 0.098);
+  vec3 base = uBaseColor;
   float cellN = hash21(floor(p / 16.0));
-  base += vec3(0.016, 0.024, 0.046) * (cellN - 0.5) * 2.0;
+  base += (uBaseColor * 0.45 + uAccent * 0.03) * (cellN - 0.5) * 2.0;
   float n = noise2(p * 0.16) * 0.6 + noise2(p * 0.55) * 0.4;
   base += vec3(0.028, 0.034, 0.042) * n;
 
   float minor = gridLine(p, 2.0, 1.2);
   float major = gridLine(p, 10.0, 1.6);
-  vec3 gridCol = vec3(0.13, 0.52, 0.75);
+  vec3 gridCol = uAccent;
   base += gridCol * minor * 0.13;
   base += gridCol * major * 0.34;
 
   vec2 g10 = abs(fract(p / 10.0 - 0.5) - 0.5);
   float node = smoothstep(0.06, 0.0, max(g10.x, g10.y));
-  base += vec3(0.35, 0.75, 1.0) * node * 0.22;
+  base += (uAccent * 1.25 + vec3(0.14)) * node * 0.22;
 
   float d = length(p - uPlayer.xz);
   float ring = smoothstep(0.08, 0.0, abs(fract(d / 8.0) - 0.5) * 8.0);
   float ringFade = smoothstep(22.0, 4.0, d);
-  base += vec3(0.12, 0.5, 0.75) * ring * ringFade * 0.10;
+  base += uAccent * ring * ringFade * 0.10;
   float glow = smoothstep(9.0, 0.0, d);
-  base += vec3(0.08, 0.20, 0.30) * glow * 0.35;
+  base += uAccent * glow * 0.35;
 
   float fogF = 1.0 - exp(-pow(length(cameraPosition - vWorld) * uFogDensity, 2.0));
   vec3 col = mix(base, uFogColor, fogF);
@@ -121,10 +124,22 @@ export function createWorld(canvas) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+  // 生态区配色 (平滑过渡): 初始为 0 号生态区「废土荒原」
+  const BIOME0 = BIOMES[0];
+  const _curBase = new THREE.Color().setRGB(...BIOME0.ground);
+  const _curAccent = new THREE.Color().setRGB(...BIOME0.accent);
+  const _curFog = new THREE.Color(BIOME0.fog);
+  const _curDust = new THREE.Color(BIOME0.dust);
+  const _tgtBase = _curBase.clone();
+  const _tgtAccent = _curAccent.clone();
+  const _tgtFog = _curFog.clone();
+  const _tgtDust = _curDust.clone();
+  let curBiome = BIOME0;
+
   const scene = new THREE.Scene();
-  const FOG_COLOR = new THREE.Color(0x0b1226);
-  scene.background = FOG_COLOR.clone();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), 0.0095);
+  scene.background = _curFog;
+  scene.fog = new THREE.FogExp2(BIOME0.fog, 0.0095);
+  scene.fog.color = _curFog;
 
   const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 420);
   camera.position.set(0, 21, 15.5);
@@ -162,8 +177,10 @@ export function createWorld(canvas) {
     uniforms: {
       uTime: { value: 0 },
       uPlayer: { value: new THREE.Vector3() },
-      uFogColor: { value: FOG_COLOR.clone() },
+      uFogColor: { value: _curFog },
       uFogDensity: { value: 0.0105 },
+      uBaseColor: { value: _curBase },
+      uAccent: { value: _curAccent },
     },
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), groundMat);
@@ -194,16 +211,6 @@ export function createWorld(canvas) {
     new THREE.MeshStandardMaterial({ color: 0x43e0b0, emissive: 0x1fd0a0, emissiveIntensity: 1.3, roughness: 0.25, metalness: 0.3 }),
   ];
   const crystalGeo = new THREE.OctahedronGeometry(0.42, 0);
-  const props = [];
-  function respawnProp(p, around, initial) {
-    const a = Math.random() * Math.PI * 2;
-    const r = initial ? rand(66, 14) : rand(58, 30);
-    p.group.position.set(around.x + Math.cos(a) * r, 0, around.z + Math.sin(a) * r);
-    p.group.rotation.y = Math.random() * 6.28;
-    const s = rand(1.7, 0.5);
-    p.group.scale.setScalar(s);
-    p.group.visible = true;
-  }
   function propMesh(g, geo, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
     const m = new THREE.Mesh(geo, mat);
     m.scale.set(sx, sy, sz);
@@ -212,17 +219,14 @@ export function createWorld(canvas) {
     g.add(m);
     return m;
   }
-  const PROP_N = 84; // 场景道具组数 (原 54)
-  for (let i = 0; i < PROP_N; i++) {
+  // 各生态区按 props 权重从模板克隆道具: 熔岩区多熔岩池/玄武岩, 晶簇区多水晶, 机械区多废墟/残骸...
+  function buildPropTemplate(kind, variant = 0) {
     const g = new THREE.Group();
-    const r = i % 12;
-    // 岩石 1/3 · 水晶 1/6 · 熔岩池 1/6 · 玄武岩 1/12 · 废墟 1/12 · 残骸 1/12 · 弹坑 1/12
-    const kind = r < 4 ? 'rock' : r < 6 ? 'crystal' : r < 8 ? 'lava' : r === 8 ? 'basalt' : r === 9 ? 'ruin' : r === 10 ? 'wreck' : 'crater';
     if (kind === 'rock' || kind === 'crystal') {
-      const rock = propMesh(g, rockGeos[i % 3], rockMat, rand(1.2, 0.6), rand(0.9, 0.4), rand(1.2, 0.6), 0, 0.25, 0, rand(0.4, 0), rand(3, 0), rand(0.4, 0));
+      const rock = propMesh(g, rockGeos[variant % 3], rockMat, rand(1.2, 0.6), rand(0.9, 0.4), rand(1.2, 0.6), 0, 0.25, 0, rand(0.4, 0), rand(3, 0), rand(0.4, 0));
       if (kind === 'crystal') {
-        const cm = crystalMats[i % crystalMats.length];
-        const n = 2 + (i % 3);
+        const cm = crystalMats[variant % crystalMats.length];
+        const n = 2 + variant;
         for (let k = 0; k < n; k++) {
           const c = propMesh(g, crystalGeo, cm, rand(1.1, 0.5), rand(2.4, 1.2), rand(1.1, 0.5), rand(0.7, -0.7), rand(1.5, 0.6), rand(0.7, -0.7), rand(0.5, -0.5), rand(3, 0), rand(0.5, -0.5));
           c.position.y = rock.position.y + c.position.y * 0.5;
@@ -262,8 +266,54 @@ export function createWorld(canvas) {
         propMesh(g, rockGeos[k % 3], rockMat, rand(0.35, 0.2), rand(0.25, 0.12), rand(0.35, 0.2), rand(1.2, -1.2), 0.08, rand(1.2, -1.2), rand(0.4, 0), rand(3, 0), rand(0.4, 0));
       }
     }
-    const p = { group: g, kind };
-    propGroup.add(g);
+    return g;
+  }
+  const propTemplates = {
+    rock: [buildPropTemplate('rock', 0), buildPropTemplate('rock', 1)],
+    crystal: [buildPropTemplate('crystal', 0), buildPropTemplate('crystal', 1), buildPropTemplate('crystal', 2)],
+    lava: [buildPropTemplate('lava')],
+    basalt: [buildPropTemplate('basalt')],
+    ruin: [buildPropTemplate('ruin')],
+    wreck: [buildPropTemplate('wreck')],
+    crater: [buildPropTemplate('crater')],
+  };
+  const props = [];
+  function pickPropKind(biome) {
+    const list = biome.props;
+    let total = 0;
+    for (const [, w] of list) total += w;
+    let r = Math.random() * total;
+    for (const [kind, w] of list) {
+      r -= w;
+      if (r <= 0) return kind;
+    }
+    return list[0][0];
+  }
+  function setPropKind(p, kind) {
+    if (p.kind === kind) return;
+    if (p.inner) p.group.remove(p.inner);
+    const variants = propTemplates[kind] || propTemplates.rock;
+    p.inner = variants[(Math.random() * variants.length) | 0].clone(true);
+    p.group.add(p.inner);
+    p.kind = kind;
+  }
+  function respawnProp(p, around, initial) {
+    const a = Math.random() * Math.PI * 2;
+    const r = initial ? rand(66, 14) : rand(58, 30);
+    const x = around.x + Math.cos(a) * r;
+    const z = around.z + Math.sin(a) * r;
+    p.group.position.set(x, 0, z);
+    p.group.rotation.y = Math.random() * 6.28;
+    const s = rand(1.7, 0.5);
+    p.group.scale.setScalar(s);
+    setPropKind(p, pickPropKind(biomeAt(x, z)));
+    p.group.visible = true;
+  }
+  const PROP_N = 84;
+  for (let i = 0; i < PROP_N; i++) {
+    const container = new THREE.Group();
+    propGroup.add(container);
+    const p = { group: container, inner: null, kind: '' };
     respawnProp(p, new THREE.Vector3(0, 0, 0), true);
     props.push(p);
   }
@@ -345,7 +395,8 @@ export function createWorld(canvas) {
 
   const world = {
     renderer, scene, camera, composer, sun, hemi, ground, dust, props,
-    fogColor: FOG_COLOR,
+    fogColor: _curFog,
+    get currentBiome() { return curBiome; },
 
     shake(amount) { camState.shake = Math.min(1.6, camState.shake + amount); },
     flash(amount) { fx.flash = Math.min(1, fx.flash + amount); },
@@ -413,6 +464,25 @@ export function createWorld(canvas) {
       groundMat.uniforms.uPlayer.value.copy(playerPos);
       ground.position.x = playerPos.x;
       ground.position.z = playerPos.z;
+
+      // 生态区切换: 平滑过渡地表/雾气/尘埃/余烬, 并按新地形主题重排场景道具
+      const bio = biomeAt(playerPos.x, playerPos.z);
+      if (bio !== curBiome) {
+        curBiome = bio;
+        _tgtBase.setRGB(...bio.ground);
+        _tgtAccent.setRGB(...bio.accent);
+        _tgtFog.set(bio.fog);
+        _tgtDust.set(bio.dust);
+        for (const p of props) respawnProp(p, playerPos, true);
+      }
+      const ck = 1 - Math.exp(-2.6 * Math.max(0.001, dt || 0.016));
+      _curBase.lerp(_tgtBase, ck);
+      _curAccent.lerp(_tgtAccent, ck);
+      _curFog.lerp(_tgtFog, ck);
+      _curDust.lerp(_tgtDust, ck);
+      dustMat.color.copy(_curDust);
+      const emberT = Math.max(0.04, bio.ember + Math.sin(time * 2.1) * 0.04 * (bio.ember > 0.2 ? 1 : 0.4));
+      emberMat.opacity += (emberT - emberMat.opacity) * ck;
 
       for (const p of props) {
         const dx = p.group.position.x - playerPos.x, dz = p.group.position.z - playerPos.z;

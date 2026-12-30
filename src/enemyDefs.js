@@ -1,9 +1,50 @@
 // ============================================================
-// enemyDefs.js — 30 种敌人 + 4 个 BOSS 的纯数据定义 (无 three 依赖)
+// enemyDefs.js — 42 种敌人 + 16 个 BOSS 的纯数据定义 (无 three 依赖)
 // ============================================================
 // behavior: chaser | ranged | exploder | charger | flanker | splitter
 //           summoner | stationary | mortar | bomber | blink | beam
 // touch: 接触伤害; ranged: { range, cd, dmg, speed }; 其他按行为补充参数
+
+// 精英阶级 (0 = 普通): 精英词条可叠加晋升, 阶级无上限; 体型/血量/伤害/经验逐阶提升
+// 同屏精英数量有上限 (ELITE_ALIVE_CAP), 但单个精英可无限叠加阶级
+export const ELITE_ALIVE_CAP = 12;
+export const ELITE_TIERS_PREVIEW = 5;
+const ELITE_NAMES = ['精英', '强精英', '领主'];
+const ELITE_AURA_COLORS = [0x5ce1ff, 0xffd23a, 0xff3a6a, 0xb46bff, 0x7dff3a, 0xff8a1e];
+const ELITE_T0 = { id: 0, name: '普通', scale: 1, hp: 1, dmg: 1, xp: 1, speed: 1, ring: 0, drop: 0 };
+const _eliteTierCache = [ELITE_T0];
+
+/** 取得第 n 阶精英的倍率与外观 (n 无上限, 0 为普通) */
+export function eliteTierDef(tier) {
+  const n = Math.max(0, Math.floor(tier || 0));
+  if (n < _eliteTierCache.length) return _eliteTierCache[n];
+  // 实际只会生成常见阶数; 极端大数直接公式计算
+  if (n > 512) {
+    const k = n - 1;
+    return {
+      id: n, name: `超阶精英 Lv.${n}`, scale: 1.35 + 0.3 * k, hp: 5 * Math.pow(2.2, k),
+      dmg: 1.4 * Math.pow(1.22, k), xp: 5 * Math.pow(2.1, k),
+      speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
+      ring: ELITE_AURA_COLORS[(n - 1) % ELITE_AURA_COLORS.length], drop: 1,
+    };
+  }
+  while (_eliteTierCache.length <= n) {
+    const i = _eliteTierCache.length;
+    const k = i - 1;
+    _eliteTierCache.push({
+      id: i,
+      name: i <= ELITE_NAMES.length ? ELITE_NAMES[i - 1] : `超阶领主 Lv.${i}`,
+      scale: 1.35 + 0.3 * k,
+      hp: 5 * Math.pow(2.2, k),
+      dmg: 1.4 * Math.pow(1.22, k),
+      xp: 5 * Math.pow(2.1, k),
+      speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
+      ring: ELITE_AURA_COLORS[(i - 1) % ELITE_AURA_COLORS.length],
+      drop: Math.min(1, 0.5 + 0.15 * k),
+    });
+  }
+  return _eliteTierCache[n];
+}
 
 export const ENEMY_DEFS = [
   // ---------------- 怪物 ----------------
@@ -140,6 +181,95 @@ export const BOSS_DEFS = [
       { kind: 'spiral', cd: 6.0, n: 40, dmg: 8, speed: 8, turns: 4 },
       { kind: 'charge', cd: 5.5, dmg: 40, speed: 9 },
       { kind: 'fan', cd: 5.0, n: 11, dmg: 12, speed: 11, spread: 1.4 },
+    ],
+  },
+  {
+    id: 'prismcolossus', name: '晶核巨像', sub: 'PRISM COLOSSUS', type: 'monster', unlock: 1080,
+    hp: 230000, speed: 1.0, radius: 3.5, touch: 34, xp: 300, guns: 5,
+    colorA: 0x5ce1ff, colorB: 0x123a5a,
+    cycle: [
+      { kind: 'rings', cd: 7.0, n: 32, dmg: 10, speed: 9 },
+      { kind: 'slam', cd: 4.5 },
+      { kind: 'beams', cd: 6.0, n: 4, dmg: 30, range: 26, sweep: 2.2 },
+      { kind: 'summon', cd: 8.0, ids: ['shard_golem', 'armored_crab'], n: 4 },
+    ],
+  },
+  {
+    id: 'forgeking', name: '熔炉之王', sub: 'FORGE KING', type: 'mech', unlock: 1200,
+    hp: 320000, speed: 0.9, radius: 3.7, touch: 34, xp: 300, guns: 4,
+    colorA: 0xff7a2a, colorB: 0x4a1408,
+    cycle: [
+      { kind: 'rocket_rain', cd: 8.0, n: 14, dmg: 22, aoe: 3.0 },
+      { kind: 'fan', cd: 5.0, n: 9, dmg: 13, speed: 12, spread: 1.2 },
+      { kind: 'slam', cd: 4.2 },
+      { kind: 'summon', cd: 8.0, ids: ['pyro_mech', 'slag_brute'], n: 4 },
+    ],
+  },
+  {
+    id: 'hivemind', name: '虫巢意志', sub: 'HIVE MIND', type: 'monster', unlock: 1320,
+    hp: 450000, speed: 1.1, radius: 3.5, touch: 34, xp: 300, guns: 2,
+    colorA: 0xa8ff3a, colorB: 0x1e4a12,
+    cycle: [
+      { kind: 'summon', cd: 5.0, ids: ['hiveguard', 'tarantula'], n: 5 },
+      { kind: 'spiral', cd: 6.0, n: 36, dmg: 9, speed: 9, turns: 3 },
+      { kind: 'rings', cd: 7.0, n: 30, dmg: 10, speed: 10 },
+      { kind: 'charge', cd: 6.0, dmg: 42, speed: 8 },
+    ],
+  },
+  {
+    id: 'railfortress', name: '磁轨要塞', sub: 'RAIL FORTRESS', type: 'mech', unlock: 1440,
+    hp: 620000, speed: 0.8, radius: 3.8, touch: 36, xp: 300, guns: 6,
+    colorA: 0x8fd8ff, colorB: 0x162a44,
+    cycle: [
+      { kind: 'beams', cd: 6.0, n: 6, dmg: 32, range: 30, sweep: 2.8 },
+      { kind: 'missile', cd: 6.0, n: 16 },
+      { kind: 'radial', cd: 7.0, n: 26, dmg: 13, speed: 11 },
+      { kind: 'summon', cd: 9.0, ids: ['rail_sentinel', 'emp_hound'], n: 3 },
+    ],
+  },
+  {
+    id: 'duneterror', name: '沙海巨蠕', sub: 'DUNE TERROR', type: 'monster', unlock: 1560,
+    hp: 850000, speed: 1.0, radius: 3.6, touch: 36, xp: 300, guns: 3,
+    colorA: 0xffc45a, colorB: 0x4a300a,
+    cycle: [
+      { kind: 'slam', cd: 4.0 },
+      { kind: 'fan', cd: 5.0, n: 11, dmg: 13, speed: 12, spread: 1.4 },
+      { kind: 'spiral', cd: 6.0, n: 40, dmg: 9, speed: 9, turns: 4 },
+      { kind: 'summon', cd: 8.0, ids: ['tarantula', 'shrapnel_crab'], n: 5 },
+    ],
+  },
+  {
+    id: 'abomination', name: '终焉畸变体', sub: 'ABOMINATION', type: 'monster', unlock: 1680,
+    hp: 1150000, speed: 1.0, radius: 4.0, touch: 38, xp: 300, guns: 3,
+    colorA: 0xff3a6a, colorB: 0x3a0a1a,
+    cycle: [
+      { kind: 'charge', cd: 6.0, dmg: 46, speed: 8 },
+      { kind: 'rings', cd: 7.0, n: 36, dmg: 11, speed: 10 },
+      { kind: 'summon', cd: 8.0, ids: ['hive_grub', 'bloater'], n: 5 },
+      { kind: 'radial', cd: 8.0, n: 30, dmg: 14, speed: 11 },
+    ],
+  },
+  {
+    id: 'omega_engine', name: '终焉引擎', sub: 'OMEGA ENGINE', type: 'mech', unlock: 1800,
+    hp: 1550000, speed: 0.85, radius: 4.0, touch: 38, xp: 300, guns: 6,
+    colorA: 0xe8f4ff, colorB: 0x101820,
+    cycle: [
+      { kind: 'beams', cd: 6.0, n: 7, dmg: 34, range: 32, sweep: 3.0 },
+      { kind: 'spiral', cd: 6.5, n: 44, dmg: 10, speed: 9, turns: 4 },
+      { kind: 'fan', cd: 5.0, n: 13, dmg: 14, speed: 13, spread: 1.6 },
+      { kind: 'rocket_rain', cd: 8.0, n: 16, dmg: 24, aoe: 3.2 },
+    ],
+  },
+  {
+    id: 'steel_sovereign', name: '钢铁主宰', sub: 'STEEL SOVEREIGN', type: 'mech', unlock: 1920,
+    hp: 2100000, speed: 0.95, radius: 4.2, touch: 40, xp: 300, guns: 5,
+    colorA: 0xffd75e, colorB: 0x1a1e2a,
+    cycle: [
+      { kind: 'slam', cd: 4.0 },
+      { kind: 'beams', cd: 6.0, n: 6, dmg: 34, range: 30, sweep: 2.6 },
+      { kind: 'rings', cd: 7.0, n: 36, dmg: 11, speed: 10 },
+      { kind: 'charge', cd: 6.0, dmg: 48, speed: 9 },
+      { kind: 'summon', cd: 8.0, ids: ['heavy_mech', 'shield_bot'], n: 3 },
     ],
   },
 ];

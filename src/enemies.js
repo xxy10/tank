@@ -2,9 +2,30 @@
 // enemies.js — 敌人系统: 生成 / AI / 状态效果 / 伤害
 // ============================================================
 import * as THREE from 'three';
-import { ENEMY_DEFS, difficultyAt } from './enemyDefs.js';
+import { ENEMY_DEFS, eliteTierDef, difficultyAt } from './enemyDefs.js';
 import { buildEnemyMesh } from './enemyMeshes.js';
 import { rand, randInt, TAU, SpatialHash } from './util.js';
+
+// 精英光环 (脚下颜色环, 数量=精英阶级): 与模型同组缩放, 共享几何/材质
+const ELITE_RING_GEO = new THREE.TorusGeometry(1, 0.03, 6, 36);
+const eliteAuraMats = new Map();
+function eliteAuraMat(color) {
+  let m = eliteAuraMats.get(color);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.42,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    eliteAuraMats.set(color, m);
+  }
+  return m;
+}
+function eliteTierOf(elite) {
+  if (elite === true) return 1;
+  if (!elite) return 0;
+  const n = typeof elite === 'number' ? Math.floor(elite) : 1;
+  return Math.max(0, n); // 阶级无上限
+}
 
 export function createEnemySystem(world, fx, hooks) {
   let hooksRef = hooks;
@@ -14,17 +35,36 @@ export function createEnemySystem(world, fx, hooks) {
 
   // ---------------- 生成 ----------------
   function spawnFromDef(def, pos, elite, diff) {
+    const tier = def.behavior === 'boss' ? 0 : eliteTierOf(elite);
+    const et = eliteTierDef(tier);
+    const mesh = buildEnemyMesh(def, false);
+    if (tier > 0) {
+      // 体积逐阶放大: 统一缩放整个模型组 (碰撞半径同步放大), 并在脚下叠加阶级光环 (最多显示 4 圈)
+      mesh.scale.setScalar(et.scale);
+      const ringN = Math.min(tier, 4);
+      for (let k = 0; k < ringN; k++) {
+        const ring = new THREE.Mesh(ELITE_RING_GEO, eliteAuraMat(et.ring));
+        ring.rotation.x = -Math.PI / 2;
+        const rr = def.radius * (1.28 + k * 0.2);
+        ring.scale.set(rr, rr, rr);
+        ring.position.y = 0.05 + k * 0.025;
+        mesh.add(ring);
+      }
+    }
     const e = {
       def,
-      elite: !!elite,
-      hp: def.hp * diff.hpS * (elite ? 5 : 1),
+      elite: tier > 0,
+      eliteTier: tier,
+      eliteName: tier > 0 ? et.name : '',
+      hp: def.hp * diff.hpS * et.hp,
       maxHp: 0,
       pos: new THREE.Vector3(pos.x, 0, pos.z),
-      radius: def.radius * (elite ? 1.35 : 1),
-      speed: def.speed * (elite ? 0.92 : 1) * diff.spdS,
-      touch: def.touch * (elite ? 1.4 : 1) * diff.dmgS,
-      xp: def.xp * (elite ? 5 : 1),
-      mesh: buildEnemyMesh(def, elite),
+      radius: def.radius * et.scale,
+      speed: def.speed * et.speed * diff.spdS,
+      touch: def.touch * et.dmg * diff.dmgS,
+      xp: def.xp * et.xp,
+      mesh,
+      meshScale: et.scale,
       state: 'spawn',
       stateT: 0.35,
       touchCd: 0,
@@ -374,7 +414,9 @@ export function createEnemySystem(world, fx, hooks) {
         fx.trail(e.pos.x, e.pos.y + rand(1.2, 0.3), e.pos.z, 0xffaa3a, 0.22, 0.4);
       }
       if (e.mesh) {
-        const sc = 1 + (e.mesh.scale.x - 1) * Math.exp(-8 * dt);
+        // 受击缩放回弹时回到该精英阶级的基础体型 (而非固定 1)
+        const baseSc = e.meshScale || 1;
+        const sc = baseSc + (e.mesh.scale.x - baseSc) * Math.exp(-8 * dt);
         e.mesh.scale.setScalar(sc);
       }
 
@@ -653,6 +695,11 @@ export function createEnemySystem(world, fx, hooks) {
     nearest,
     query,
     aliveCount,
+    eliteCount() {
+      let n = 0;
+      for (const e of list) if (!e.dead && e.eliteTier > 0) n++;
+      return n;
+    },
     bossActive: () => boss,
     clearAll() {
       for (const e of list.slice()) {

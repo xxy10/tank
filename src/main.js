@@ -269,7 +269,7 @@ loop();
 window.__steel = {
   start: () => restart(),
   addXp: (n) => game.debugAddXp(n),
-  spawn: (id, n) => game.debugSpawn(id, n),
+  spawn: (id, n, tier) => game.debugSpawn(id, n, tier),
   give: (id) => game.debugGive(id),
   time: (t) => game.debugTime(t),
   god: () => game.debugGod(),

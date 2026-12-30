@@ -224,7 +224,7 @@ function buildBoss(def, elite) {
   // 巨眼
   addPart(g, sphereGeo(), mat('bossEye', 0x050505, { emissive: def.colorA, ei: 2.6 }), r * 0.35, r * 0.35, r * 0.3, 0, r * 1.45, r * 0.85);
   // 尖刺/炮管
-  const gunN = def.id === 'titancannon' ? 4 : 3;
+  const gunN = def.guns || (def.id === 'titancannon' ? 4 : 3);
   for (let i = 0; i < gunN; i++) {
     const a = (i / gunN) * Math.PI * 2;
     addPart(g, cylGeo(), mSteel(), r * 0.18, r * 2.2, r * 0.18, Math.cos(a) * r * 0.9, r * 1.2, Math.sin(a) * r * 0.9, a);

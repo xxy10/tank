@@ -217,11 +217,13 @@ export function createUI() {
         <div class="detail-title">
           <div class="detail-name ${boss ? 'boss' : ''}">${def.name}${def.sub ? ` <small>${def.sub}</small>` : ''}</div>
           <div class="detail-sub"><span class="dtag">${info.typeLabel}</span><span class="dtag">${info.role}</span><span class="dlevel">${info.unlockTxt}</span></div>
+          <div class="detail-sub"><span class="dtag biome">${info.biomeTxt}</span></div>
         </div>
       </div>
       <div class="cx-stats">${stats}</div>
       <div class="detail-section">技能说明</div>
-      <div class="skill-list">${skills}</div>`;
+      <div class="skill-list">${skills}</div>
+      ${info.eliteTxt ? `<div class="detail-section">精英阶级 · 可叠加无上限</div><div class="skill"><div class="skill-desc">${info.eliteTxt}</div></div>` : ''}`;
   }
 
   const ui = {
@@ -248,7 +250,7 @@ export function createUI() {
       const R = run.run;
       const P = run.player;
       setText(el.timer, fmtTime(R.time));
-      setText(el.waveLabel, `威胁等级 ${R.waveLabel}`);
+      setText(el.waveLabel, `威胁等级 ${R.waveLabel}${R.biomeName ? ' · ' + R.biomeName : ''}`);
       setText(el.kills, fmt(R.kills));
       const danger = R.diff.dmgS;
       setText(el.danger, '×' + danger.toFixed(1));

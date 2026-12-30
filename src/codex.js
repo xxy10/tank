@@ -3,7 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { buildEnemyMesh } from './enemyMeshes.js';
-import { ENEMY_DEFS, BOSS_DEFS } from './enemyDefs.js';
+import { ENEMY_DEFS, BOSS_DEFS, eliteTierDef, ELITE_ALIVE_CAP } from './enemyDefs.js';
+import { biomeNamesOf } from './biomes.js';
 
 // ---------------- 图鉴条目 ----------------
 export const CODEX_ENTRIES = [
@@ -244,11 +245,17 @@ export function enemyCodexInfo(def, isBoss) {
   const unlockTxt = isBoss
     ? `第 ${Math.max(1, Math.round((def.unlock || 120) / 120))} 位 BOSS · ${Math.floor((def.unlock || 120) / 60)}:${String((def.unlock || 120) % 60).padStart(2, '0')} 登场`
     : (def.unlock > 0 ? `${Math.floor(def.unlock / 60)}:${String(def.unlock % 60).padStart(2, '0')} 后解锁` : '开局即出现');
+  const biomeTxt = isBoss ? '全地形轮换降临' : `出没地形：${biomeNamesOf(def.id).join(' / ') || '全地形'}`;
+  const e1 = eliteTierDef(1), e2 = eliteTierDef(2), e3 = eliteTierDef(3);
+  const eliteTxt = isBoss ? null
+    : `精英怪会按概率出现且词条可叠加晋升，阶级无上限：精英（体型 ×${e1.scale.toFixed(2)}、血量 ×${e1.hp}）→ 强精英（×${e2.scale.toFixed(2)}、×${Math.round(e2.hp)}）→ 领主（×${e3.scale.toFixed(2)}、×${Math.round(e3.hp)}）→ 超阶领主……每叠加一阶，体型、血量、伤害与经验继续提高；同屏精英数量上限 ${ELITE_ALIVE_CAP} 只，阶级越高掉落宝箱概率越高。`;
 
   return {
     role: info.role,
     typeLabel,
     unlockTxt,
+    biomeTxt,
+    eliteTxt,
     skills,
     stats: {
       hp: def.hp,
