@@ -2,7 +2,7 @@
 
 浏览器 3D 坦克肉鸽（Survivor-like Roguelite）。驾驶主角坦克在废土防线迎击从四面八方涌来的变异怪物与失控机械：击杀掉落碎片、拾取升级、三选一构筑强化，敌潮与难度随时间持续攀升。
 
-![engine](https://img.shields.io/badge/Three.js-0.170-5ce1ff) ![fx](https://img.shields.io/badge/postprocessing-6.39-ffd166) ![license](https://img.shields.io/badge/license-MIT-5dff9a)
+![engine](https://img.shields.io/badge/Three.js-0.170-5ce1ff) ![fx](https://img.shields.io/badge/postFX-UnrealBloom%2BOutputPass-ffd166) ![license](https://img.shields.io/badge/license-MIT-5dff9a)
 
 ## 玩法
 
@@ -36,7 +36,7 @@ npm run preview    # 本地预览构建产物
 ## 技术
 
 - **Three.js 0.170** 渲染：**tank.glb**（sculta DSL 建模，含可动炮塔/炮管/履带/车轮节点）
-- **pmndrs postprocessing 6.39** 后处理特效链
+- **UnrealBloomPass + OutputPass + ShaderPass** 后处理特效链
 - 敌人全部程序化几何（无外部模型/贴图依赖）
 - WebAudio 程序化音效（无音频文件）
 - Vite 4 构建
