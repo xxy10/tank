@@ -21,6 +21,15 @@ export const ENEMY_DEFS = [
   { id: 'armored_crab', name: '装甲蟹',     type: 'monster', unlock: 190, hp: 90,   speed: 2.3, radius: 1.00, touch: 16, xp: 7,  behavior: 'chaser', armor: 0.4 },
   { id: 'hive_grub',    name: '巢穴幼虫',   type: 'monster', unlock: 240, hp: 120,  speed: 2.8, radius: 1.10, touch: 14, xp: 9,  behavior: 'splitter', splits: 'crawler', splitN: 3 },
   { id: 'colossus',     name: '巨像虫',     type: 'monster', unlock: 300, hp: 300,  speed: 1.8, radius: 1.80, touch: 30, xp: 25, behavior: 'charger', chargeSpeed: 8, windup: 1.0, chargeTime: 2.0, chargeDmg: 40, mini: true },
+  { id: 'acid_spitter', name: '酸蚀喷吐者', type: 'monster', unlock: 35,  hp: 34,   speed: 2.6, radius: 0.65, touch: 0,  xp: 4,  behavior: 'ranged', ranged: { range: 11, cd: 2.4, dmg: 7, speed: 8, aoe: 1.6, aoeDmg: 5 } },
+  { id: 'lava_worm',    name: '熔岩虫',     type: 'monster', unlock: 55,  hp: 55,   speed: 3.0, radius: 0.80, touch: 0,  xp: 5,  behavior: 'exploder', explodes: { radius: 3.2, dmg: 20 } },
+  { id: 'slag_brute',   name: '熔渣巨兽',   type: 'monster', unlock: 75,  hp: 130,  speed: 1.9, radius: 1.15, touch: 18, xp: 8,  behavior: 'charger', chargeSpeed: 7, windup: 0.9, chargeTime: 1.8, chargeDmg: 30, armor: 0.25 },
+  { id: 'hornet',       name: '毒蜂',       type: 'monster', unlock: 110, hp: 8,    speed: 7.2, radius: 0.32, touch: 5,  xp: 1,  behavior: 'chaser', flying: true, swarm: 5 },
+  { id: 'arc_dragonfly',name: '电弧蜻蜓',   type: 'monster', unlock: 110, hp: 38,   speed: 4.8, radius: 0.50, touch: 8,  xp: 4,  behavior: 'blink', flying: true, blinkCd: 2.8, blinkDist: 5 },
+  { id: 'hiveguard',    name: '巢穴守卫',   type: 'monster', unlock: 140, hp: 150,  speed: 1.6, radius: 1.10, touch: 10, xp: 8,  behavior: 'summoner', summon: { id: 'hornet', n: 3, cd: 5, cap: 8 } },
+  { id: 'shard_golem',  name: '晶簇魔像',   type: 'monster', unlock: 170, hp: 110,  speed: 2.0, radius: 1.00, touch: 15, xp: 7,  behavior: 'chaser', armor: 0.45 },
+  { id: 'shrapnel_crab',name: '弹片蟹',     type: 'monster', unlock: 230, hp: 80,   speed: 2.6, radius: 0.90, touch: 0,  xp: 6,  behavior: 'splitter', splits: 'crawler', splitN: 4 },
+  { id: 'tarantula',    name: '辐射狼蛛',   type: 'monster', unlock: 275, hp: 90,   speed: 3.4, radius: 0.95, touch: 13, xp: 6,  behavior: 'flanker', armor: 0.2 },
 
   // ---------------- 机械 ----------------
   { id: 'drone',       name: '侦察无人机', type: 'mech', unlock: 0,   hp: 10,   speed: 5.8, radius: 0.40, touch: 5,  xp: 1,  behavior: 'chaser', flying: true },
@@ -39,6 +48,9 @@ export const ENEMY_DEFS = [
   { id: 'laser_mech',   name: '激光机甲',   type: 'mech', unlock: 240, hp: 130, speed: 0,    radius: 1.10, touch: 0,  xp: 10, behavior: 'beam', beamCd: 3.4, beamWindup: 1.2, beamDmg: 26, beamRange: 18 },
   { id: 'pyro_mech',    name: '烬火机甲',   type: 'mech', unlock: 260, hp: 130, speed: 2.4, radius: 0.70, touch: 0,  xp: 6,  behavior: 'ranged', ranged: { range: 6.5, cd: 0.5, dmg: 4, speed: 10, burst: 2 } },
   { id: 'heavy_mech',   name: '重装机甲',   type: 'mech', unlock: 280, hp: 450, speed: 1.7, radius: 1.50, touch: 28, xp: 18, behavior: 'charger', chargeSpeed: 5, windup: 1.2, chargeTime: 2.2, chargeDmg: 34, armor: 0.3 },
+  { id: 'pyro_drone',   name: '喷火无人机', type: 'mech', unlock: 95,  hp: 26,  speed: 4.6, radius: 0.45, touch: 0,  xp: 3,  behavior: 'ranged', flying: true, ranged: { range: 6.5, cd: 0.6, dmg: 4, speed: 10, burst: 2 } },
+  { id: 'rail_sentinel',name: '磁轨哨戒',   type: 'mech', unlock: 205, hp: 100, speed: 0,    radius: 0.85, touch: 0,  xp: 6,  behavior: 'stationary', ranged: { range: 17, cd: 2.2, dmg: 14, speed: 20 } },
+  { id: 'emp_hound',    name: '电磁猎犬',   type: 'mech', unlock: 255, hp: 70,  speed: 5.8, radius: 0.55, touch: 12, xp: 5,  behavior: 'charger', chargeSpeed: 12, windup: 0.6, chargeTime: 1.4, chargeDmg: 20 },
 ];
 
 export const BOSS_DEFS = [
@@ -84,6 +96,50 @@ export const BOSS_DEFS = [
       { kind: 'rocket_rain', cd: 8.0, n: 10, dmg: 18, aoe: 2.6 },
       { kind: 'radial', cd: 7.0, n: 20, dmg: 12, speed: 11 },
       { kind: 'summon', cd: 9.0, ids: ['sentinel'], n: 4 },
+    ],
+  },
+  {
+    id: 'magmalord', name: '熔核霸主', sub: 'MAGMA LORD', type: 'monster', unlock: 600,
+    hp: 52000, speed: 1.1, radius: 3.4, touch: 34, xp: 300,
+    colorA: 0xff5a1a, colorB: 0x5a1408,
+    cycle: [
+      { kind: 'slam', cd: 4.0 },
+      { kind: 'radial', cd: 7.0, n: 26, dmg: 12, speed: 10 },
+      { kind: 'rocket_rain', cd: 8.0, n: 12, dmg: 20, aoe: 3.0 },
+      { kind: 'summon', cd: 8.0, ids: ['lava_worm', 'slag_brute'], n: 4 },
+    ],
+  },
+  {
+    id: 'voltstorm', name: '雷暴引擎', sub: 'VOLTSTORM', type: 'mech', unlock: 720,
+    hp: 75000, speed: 1.0, radius: 3.2, touch: 32, xp: 300,
+    colorA: 0x5ce1ff, colorB: 0x0a2a4a,
+    cycle: [
+      { kind: 'beams', cd: 6.0, n: 5, dmg: 28, range: 28, sweep: 2.6 },
+      { kind: 'spiral', cd: 6.5, n: 36, dmg: 9, speed: 9, turns: 3 },
+      { kind: 'fan', cd: 5.0, n: 9, dmg: 12, speed: 12, spread: 1.2 },
+      { kind: 'summon', cd: 9.0, ids: ['arc_dragonfly', 'rail_sentinel'], n: 4 },
+    ],
+  },
+  {
+    id: 'voidmaw', name: '噬星巨口', sub: 'VOIDMAW', type: 'monster', unlock: 840,
+    hp: 110000, speed: 0.9, radius: 3.8, touch: 36, xp: 300,
+    colorA: 0x9d5cff, colorB: 0x2a0a4a,
+    cycle: [
+      { kind: 'rings', cd: 7.0, n: 30, dmg: 10, speed: 9 },
+      { kind: 'charge', cd: 6.0, dmg: 44, speed: 8 },
+      { kind: 'summon', cd: 8.0, ids: ['tarantula', 'shard_golem'], n: 5 },
+      { kind: 'radial', cd: 8.0, n: 24, dmg: 14, speed: 11 },
+    ],
+  },
+  {
+    id: 'swarmfather', name: '蜂群之父', sub: 'SWARM FATHER', type: 'monster', unlock: 960,
+    hp: 160000, speed: 1.3, radius: 3.0, touch: 32, xp: 300,
+    colorA: 0xffd23a, colorB: 0x6a4a00,
+    cycle: [
+      { kind: 'summon', cd: 4.5, ids: ['hornet', 'swarm_wasp'], n: 14 },
+      { kind: 'spiral', cd: 6.0, n: 40, dmg: 8, speed: 8, turns: 4 },
+      { kind: 'charge', cd: 5.5, dmg: 40, speed: 9 },
+      { kind: 'fan', cd: 5.0, n: 11, dmg: 12, speed: 11, spread: 1.4 },
     ],
   },
 ];

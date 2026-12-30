@@ -179,6 +179,8 @@ export function createUI() {
   function ensureCodex() {
     if (ui._codexBuilt || !el.codexGrid) return;
     ui._codexBuilt = true;
+    const cc = document.getElementById('codex-count');
+    if (cc) cc.textContent = `${CODEX_ENTRIES.length} 种 · 头像为实时渲染的真实模型`;
     el.codexGrid.innerHTML = CODEX_ENTRIES.map(({ def, boss }) => {
       const info = enemyCodexInfo(def, boss);
       const emoji = boss ? '💀' : (def.type === 'mech' ? '🤖' : '👾');

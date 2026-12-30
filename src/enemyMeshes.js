@@ -241,14 +241,18 @@ function buildBoss(def, elite) {
 export function buildEnemyMesh(def, elite = false) {
   if (def.behavior === 'boss') return buildBoss(def, elite);
   switch (def.id) {
-    case 'toxic_moth': return buildMoth(def, elite);
+    case 'toxic_moth':
+    case 'arc_dragonfly': return buildMoth(def, elite);
     case 'drone':
-    case 'phase_drone': return buildDrone(def, elite);
-    case 'swarm_wasp': return buildSwarm(def, elite);
+    case 'phase_drone':
+    case 'pyro_drone': return buildDrone(def, elite);
+    case 'swarm_wasp':
+    case 'hornet': return buildSwarm(def, elite);
     case 'bomber': return buildBomber(def, elite);
     case 'shield_bot': return buildShieldBot(def, elite);
     case 'laser_mech': return buildLaserMech(def, elite);
-    case 'sentinel': return buildSentinel(def, elite);
+    case 'sentinel':
+    case 'rail_sentinel': return buildSentinel(def, elite);
     case 'bone_spiker': return buildCreature(def, elite);
     default: return def.type === 'mech' ? buildMech(def, elite) : buildCreature(def, elite);
   }

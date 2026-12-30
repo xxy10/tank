@@ -170,15 +170,24 @@ export function createWorld(canvas) {
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
 
-  // ---------------- 场景道具 ----------------
+  // ---------------- 场景道具: 岩石 / 能量水晶 / 熔岩池 / 玄武岩柱 / 废墟 / 残骸 / 弹坑 ----------------
   const propGroup = new THREE.Group();
   scene.add(propGroup);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x141b2e, roughness: 0.92, metalness: 0.1 });
+  const basaltMat = new THREE.MeshStandardMaterial({ color: 0x0d1016, roughness: 0.88, metalness: 0.15 });
+  const ruinMat = new THREE.MeshStandardMaterial({ color: 0x2a3040, roughness: 0.85, metalness: 0.25 });
+  const wreckMat = new THREE.MeshStandardMaterial({ color: 0x232019, roughness: 0.7, metalness: 0.5 });
+  const craterMat = new THREE.MeshStandardMaterial({ color: 0x0a0c12, roughness: 0.95, metalness: 0.05 });
+  const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff3c08, emissiveIntensity: 1.5, roughness: 0.6, metalness: 0 });
+  const lavaDeepMat = new THREE.MeshStandardMaterial({ color: 0xffd23a, emissive: 0xffa01a, emissiveIntensity: 2.0, roughness: 0.5, metalness: 0 });
   const rockGeos = [
     new THREE.DodecahedronGeometry(1, 0),
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.ConeGeometry(0.9, 1.8, 5),
   ];
+  const discGeo = new THREE.CircleGeometry(1, 18);
+  const craterRimGeo = new THREE.RingGeometry(0.78, 1.12, 18);
+  const pillarGeo = new THREE.BoxGeometry(1, 1, 1);
   const crystalMats = [
     new THREE.MeshStandardMaterial({ color: 0x1a6cff, emissive: 0x1e6cff, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.3 }),
     new THREE.MeshStandardMaterial({ color: 0xff7a1e, emissive: 0xff6a10, emissiveIntensity: 1.5, roughness: 0.25, metalness: 0.3 }),
@@ -195,25 +204,65 @@ export function createWorld(canvas) {
     p.group.scale.setScalar(s);
     p.group.visible = true;
   }
-  for (let i = 0; i < 54; i++) {
+  function propMesh(g, geo, mat, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
+    const m = new THREE.Mesh(geo, mat);
+    m.scale.set(sx, sy, sz);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    g.add(m);
+    return m;
+  }
+  const PROP_N = 84; // 场景道具组数 (原 54)
+  for (let i = 0; i < PROP_N; i++) {
     const g = new THREE.Group();
-    const rock = new THREE.Mesh(rockGeos[i % 3], rockMat);
-    rock.position.y = 0.25;
-    rock.rotation.set(rand(0.4, 0), rand(3, 0), rand(0.4, 0));
-    rock.scale.set(rand(1.2, 0.6), rand(0.9, 0.4), rand(1.2, 0.6));
-    g.add(rock);
-    if (i % 3 === 0) {
-      const cm = crystalMats[i % crystalMats.length];
-      const n = 2 + (i % 3);
-      for (let k = 0; k < n; k++) {
-        const c = new THREE.Mesh(crystalGeo, cm);
-        c.position.set(rand(0.7, -0.7), rand(1.5, 0.6), rand(0.7, -0.7));
-        c.scale.set(rand(1.1, 0.5), rand(2.4, 1.2), rand(1.1, 0.5));
-        c.rotation.set(rand(0.5, -0.5), rand(3, 0), rand(0.5, -0.5));
-        g.add(c);
+    const r = i % 12;
+    // 岩石 1/3 · 水晶 1/6 · 熔岩池 1/6 · 玄武岩 1/12 · 废墟 1/12 · 残骸 1/12 · 弹坑 1/12
+    const kind = r < 4 ? 'rock' : r < 6 ? 'crystal' : r < 8 ? 'lava' : r === 8 ? 'basalt' : r === 9 ? 'ruin' : r === 10 ? 'wreck' : 'crater';
+    if (kind === 'rock' || kind === 'crystal') {
+      const rock = propMesh(g, rockGeos[i % 3], rockMat, rand(1.2, 0.6), rand(0.9, 0.4), rand(1.2, 0.6), 0, 0.25, 0, rand(0.4, 0), rand(3, 0), rand(0.4, 0));
+      if (kind === 'crystal') {
+        const cm = crystalMats[i % crystalMats.length];
+        const n = 2 + (i % 3);
+        for (let k = 0; k < n; k++) {
+          const c = propMesh(g, crystalGeo, cm, rand(1.1, 0.5), rand(2.4, 1.2), rand(1.1, 0.5), rand(0.7, -0.7), rand(1.5, 0.6), rand(0.7, -0.7), rand(0.5, -0.5), rand(3, 0), rand(0.5, -0.5));
+          c.position.y = rock.position.y + c.position.y * 0.5;
+        }
+      }
+    } else if (kind === 'lava') {
+      // 熔岩池: 发光岩浆盘 + 更亮的中心 + 焦黑围岩 + 地表裂纹
+      propMesh(g, discGeo, lavaMat, 1.2, 1.2, 1, 0, 0.02, 0, -Math.PI / 2, 0, 0);
+      propMesh(g, discGeo, lavaDeepMat, 0.55, 0.55, 1, 0.08, 0.035, 0.06, -Math.PI / 2, 0, 0);
+      propMesh(g, pillarGeo, lavaMat, 1.5, 0.02, 0.12, 0.5, 0.03, 0.2, 0, rand(3, 0), 0);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + rand(0.4, -0.4);
+        propMesh(g, rockGeos[k % 3], rockMat, rand(0.5, 0.3), rand(0.4, 0.2), rand(0.5, 0.3), Math.cos(a) * 1.15, 0.1, Math.sin(a) * 1.15, rand(0.4, 0), rand(3, 0), rand(0.4, 0));
+      }
+    } else if (kind === 'basalt') {
+      // 玄武岩柱群
+      propMesh(g, rockGeos[2], basaltMat, rand(0.8, 0.5), rand(2.6, 1.8), rand(0.8, 0.5), 0, 1.2, 0, rand(0.15, -0.15), rand(3, 0), rand(0.15, -0.15));
+      propMesh(g, rockGeos[2], basaltMat, rand(0.6, 0.35), rand(1.4, 0.8), rand(0.6, 0.35), rand(0.7, -0.7), 0.55, rand(0.7, -0.7), rand(0.3, -0.3), rand(3, 0), rand(0.3, -0.3));
+      propMesh(g, rockGeos[0], basaltMat, rand(0.5, 0.3), rand(0.3, 0.15), rand(0.5, 0.3), rand(0.9, -0.9), 0.12, rand(0.9, -0.9));
+    } else if (kind === 'ruin') {
+      // 残破建筑: 基座 + 断柱 + 塌角
+      propMesh(g, pillarGeo, ruinMat, 1.5, 0.28, 1.5, 0, 0.14, 0);
+      propMesh(g, pillarGeo, ruinMat, 0.55, 2.1, 0.55, 0, 1.2, 0, 0, rand(0.3, -0.3), 0);
+      propMesh(g, pillarGeo, ruinMat, 0.62, 0.4, 0.62, rand(0.15, -0.15), 2.35, rand(0.15, -0.15), 0, rand(3, 0), rand(0.6, -0.6));
+      propMesh(g, pillarGeo, ruinMat, 1.1, 0.22, 0.5, rand(0.9, 0.5), 0.3, rand(0.8, -0.8), 0, rand(3, 0), rand(0.2, -0.2));
+    } else if (kind === 'wreck') {
+      // 被击毁的坦克残骸
+      propMesh(g, pillarGeo, wreckMat, 1.7, 0.55, 0.95, 0, 0.42, 0, 0, 0, rand(0.25, -0.25));
+      propMesh(g, rockGeos[1], wreckMat, 0.55, 0.45, 0.55, 0.1, 0.85, 0, 0, 0, 0);
+      propMesh(g, rockGeos[2], wreckMat, 0.12, 0.9, 0.12, 0.55, 0.8, 0, 0, 0, Math.PI / 2 - 0.18);
+      propMesh(g, discGeo, craterMat, 0.9, 0.9, 1, 0.4, 0.015, 0.3, -Math.PI / 2, 0, 0);
+    } else {
+      // 弹坑: 暗坑 + 环形隆起 + 崩落碎块
+      propMesh(g, discGeo, craterMat, 1.3, 1.3, 1, 0, 0.015, 0, -Math.PI / 2, 0, 0);
+      propMesh(g, craterRimGeo, basaltMat, 1, 1, 1, 0, 0.05, 0, -Math.PI / 2, 0, 0);
+      for (let k = 0; k < 3; k++) {
+        propMesh(g, rockGeos[k % 3], rockMat, rand(0.35, 0.2), rand(0.25, 0.12), rand(0.35, 0.2), rand(1.2, -1.2), 0.08, rand(1.2, -1.2), rand(0.4, 0), rand(3, 0), rand(0.4, 0));
       }
     }
-    const p = { group: g };
+    const p = { group: g, kind };
     propGroup.add(g);
     respawnProp(p, new THREE.Vector3(0, 0, 0), true);
     props.push(p);
@@ -238,6 +287,26 @@ export function createWorld(canvas) {
   const dust = new THREE.Points(dustGeo, dustMat);
   dust.frustumCulled = false;
   scene.add(dust);
+
+  // ---------------- 熔岩余烬 (橙红火星缓缓上飘) ----------------
+  const EMBER_N = 110;
+  const emberGeo = new THREE.BufferGeometry();
+  const emberPos = new Float32Array(EMBER_N * 3);
+  const emberSeed = new Float32Array(EMBER_N);
+  for (let i = 0; i < EMBER_N; i++) {
+    emberPos[i * 3] = rand(30, -30);
+    emberPos[i * 3 + 1] = rand(7, 0.2);
+    emberPos[i * 3 + 2] = rand(30, -30);
+    emberSeed[i] = Math.random() * 100;
+  }
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+  const emberMat = new THREE.PointsMaterial({
+    color: 0xff8a3a, size: 0.13, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  });
+  const embers = new THREE.Points(emberGeo, emberMat);
+  embers.frustumCulled = false;
+  scene.add(embers);
 
   // ---------------- 后处理链 (three 自带 + 自定义 FinalFX) ----------------
   const composer = new EffectComposer(renderer);
@@ -361,6 +430,24 @@ export function createWorld(canvas) {
         if (pos[i * 3 + 1] > 12) pos[i * 3 + 1] = 0.3;
       }
       dustGeo.attributes.position.needsUpdate = true;
+
+      // 熔岩池呼吸 + 余烬上飘
+      lavaMat.emissiveIntensity = 1.35 + Math.sin(time * 1.7) * 0.3;
+      lavaDeepMat.emissiveIntensity = 1.9 + Math.sin(time * 2.3 + 1) * 0.35;
+      embers.position.set(playerPos.x, 0, playerPos.z);
+      const ep = emberGeo.attributes.position.array;
+      for (let i = 0; i < EMBER_N; i++) {
+        const s = emberSeed[i];
+        ep[i * 3] += Math.sin(time * 0.5 + s) * 0.012;
+        ep[i * 3 + 1] += 0.02 + Math.sin(s) * 0.006;
+        ep[i * 3 + 2] += Math.cos(time * 0.4 + s) * 0.01;
+        if (ep[i * 3] > 30) ep[i * 3] = -30;
+        if (ep[i * 3] < -30) ep[i * 3] = 30;
+        if (ep[i * 3 + 2] > 30) ep[i * 3 + 2] = -30;
+        if (ep[i * 3 + 2] < -30) ep[i * 3 + 2] = 30;
+        if (ep[i * 3 + 1] > 7) ep[i * 3 + 1] = 0.2;
+      }
+      emberGeo.attributes.position.needsUpdate = true;
 
       fx.flash = Math.max(0, fx.flash - dt * 3.2);
       fx.red = Math.max(0, fx.red - dt * 2.4);
