@@ -377,3 +377,108 @@ body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-si
   .game-title { font-size: clamp(40px, 12vw, 64px); }
   .go-build-wrap { display: none; }
 }
+
+/* ================= 矮屏适配 (手机横屏): 遮罩层安全居中可滚动 ================= */
+/* 内容比屏幕高时: 顶部不再被裁掉, 整个覆盖层可上下滚动 */
+.overlay { align-items: flex-start; overflow-y: auto; overflow-x: hidden; padding: 6px env(safe-area-inset-right, 0px) 6px env(safe-area-inset-left, 0px); }
+.overlay > * { margin: auto; }
+#hud-left { left: calc(18px + env(safe-area-inset-left, 0px)); }
+#hud-right { right: calc(18px + env(safe-area-inset-right, 0px)); }
+#buff-dock { right: calc(18px + env(safe-area-inset-right, 0px)); }
+
+@media (max-height: 560px) {
+  /* ---- 升级选牌 ---- */
+  .levelup-kicker { display: none; }
+  .levelup-inner { width: min(1020px, 96vw); }
+  .levelup-inner h2 { font-size: 18px; letter-spacing: 2px; }
+  #levelup-sub { font-size: 10px; margin: 2px 0 7px; }
+  #cards { gap: 8px; }
+  .card { width: min(250px, 30vw); min-height: 0; padding: 10px 8px 8px; border-radius: 12px; }
+  .card .key { width: 18px; height: 18px; top: 6px; left: 6px; font-size: 10px; }
+  .card .rar { top: 6px; right: 6px; font-size: 8px; padding: 1px 6px; letter-spacing: 1px; }
+  .card .icon { width: 36px; height: 36px; font-size: 20px; border-radius: 10px; margin: 2px 0 4px; }
+  .card .name { font-size: 13px; margin-bottom: 3px; letter-spacing: 0; }
+  .card .desc { font-size: 10px; line-height: 1.45; min-height: 0; }
+  .card .stacks { margin-top: 4px; font-size: 9px; letter-spacing: .5px; }
+  .card .tagline { padding-top: 4px; font-size: 8px; letter-spacing: 1px; }
+  .levelup-foot { margin-top: 8px; gap: 10px; }
+  .levelup-foot .btn-ghost { padding: 6px 14px; font-size: 12px; }
+
+  /* ---- 暂停: 头部/按钮固定, 中间双栏各自滚动 ---- */
+  .pause-inner { padding: 8px 10px; max-height: calc(100vh - 12px); width: min(1040px, 96vw); overflow: hidden; }
+  .pause-head { margin-bottom: 6px; gap: 8px; }
+  .pause-head h2 { font-size: 17px; letter-spacing: 2px; }
+  .ptab { padding: 4px 10px; font-size: 11px; }
+  .pause-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .pause-split { flex: 1; min-height: 0; height: auto; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 8px; }
+  .pause-left, .pause-right { min-height: 0; max-height: none; overflow: hidden; display: flex; flex-direction: column; }
+  .pause-left .pause-title { font-size: 9px; margin-bottom: 4px; }
+  #pause-buffs { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 0; gap: 4px; padding-right: 2px; }
+  .pause-buff { padding: 4px 7px; font-size: 11px; border-radius: 8px; }
+  .pause-buff .pbi { font-size: 13px; width: 18px; }
+  .pause-buff .pbl { font-size: 9px; }
+  .pause-right .detail-box { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; }
+  .detail-empty { padding: 18px 8px; font-size: 11px; line-height: 1.7; }
+  .detail-icon { width: 38px; height: 38px; font-size: 20px; border-radius: 9px; }
+  .detail-head { gap: 8px; margin-bottom: 6px; }
+  .detail-name { font-size: 14px; }
+  .detail-sub { margin-top: 3px; gap: 4px; }
+  .dtag { font-size: 9px; padding: 1px 6px; }
+  .dlevel { font-size: 10px; }
+  .detail-desc { font-size: 11px; line-height: 1.55; padding: 6px 8px; margin-bottom: 8px; }
+  .detail-section { margin: 8px 0 5px; font-size: 9px; }
+  .route-flow { gap: 4px; }
+  .rnode { min-width: 70px; padding: 4px 6px; border-radius: 7px; flex: 1 1 28%; }
+  .rnode .rni { font-size: 13px; }
+  .rnode .rnb b { font-size: 9.5px; }
+  .rnode .rnb i { font-size: 8.5px; }
+  .rarrow { font-size: 11px; }
+  .rarrow.fuse { font-size: 8px; }
+  .route-note { font-size: 9.5px; line-height: 1.55; margin-top: 5px; }
+  #codex-grid { grid-template-columns: 1fr 1fr; gap: 4px; padding-right: 2px; }
+  .codex-card { padding: 4px; gap: 5px; border-radius: 8px; }
+  .cx-avatar { width: 32px; height: 32px; border-radius: 6px; }
+  .cx-info b { font-size: 10px; }
+  .cx-info i { font-size: 8.5px; }
+  .cx-info em { font-size: 8px; }
+  .cx-big-avatar { width: 60px; height: 60px; border-radius: 9px; }
+  .cx-fallback { font-size: 16px; }
+  .cx-fallback.big { font-size: 30px; }
+  .cx-stats { gap: 4px; }
+  .cxs { min-width: 48px; padding: 3px 5px; border-radius: 6px; }
+  .cxs b { font-size: 11px; }
+  .cxs span { font-size: 8px; letter-spacing: .5px; }
+  .skill { padding: 4px 0; }
+  .skill-name { font-size: 10.5px; }
+  .skill-desc { font-size: 10px; line-height: 1.5; }
+  .pause-btns { margin-top: 8px; gap: 8px; flex-wrap: nowrap; }
+  .pause-btns .btn-primary { padding: 8px 26px; font-size: 15px; letter-spacing: 3px; }
+  .pause-btns .btn-ghost { padding: 7px 12px; font-size: 11px; }
+
+  /* ---- 结算 ---- */
+  .gameover-inner { display: flex; flex-direction: column; max-height: calc(100vh - 12px); padding: 8px 14px 10px; width: min(720px, 96vw); }
+  .go-kicker { display: none; }
+  .gameover-inner h2 { font-size: 20px; margin-bottom: 4px; letter-spacing: 2px; }
+  #go-stats { gap: 5px; margin: 2px 0 8px; flex-wrap: nowrap; }
+  .go-stat { min-width: 0; flex: 1; padding: 5px 4px; border-radius: 9px; }
+  .go-stat b { font-size: 15px; }
+  .go-stat span { font-size: 8px; letter-spacing: 1px; }
+  .go-build-wrap { margin-bottom: 6px; display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .go-build-wrap .pause-title { font-size: 9px; margin-bottom: 4px; }
+  #go-buffs { max-height: none; flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 4px; gap: 4px; }
+  .pb { padding: 2px 6px 2px 4px; font-size: 10px; border-radius: 6px; }
+  .pb .pi { font-size: 12px; }
+  .go-btns { margin-top: 4px; }
+  .go-btns .btn-primary { padding: 8px 30px; font-size: 15px; letter-spacing: 3px; }
+
+  /* ---- 主菜单 ---- */
+  .menu-inner { padding: 4px 12px; width: min(880px, 96vw); }
+  .menu-kicker, .menu-sub, .menu-feats, .menu-hint { display: none; }
+  .game-title { font-size: clamp(30px, 9vh, 42px); letter-spacing: 8px; }
+  .game-title-en { font-size: 10px; letter-spacing: 6px; margin-top: 0; }
+  .menu-controls { margin-bottom: 6px; font-size: 11px; gap: 12px; }
+  .menu-record { margin-bottom: 8px; font-size: 11px; }
+  .menu-inner .btn-primary { padding: 9px 34px; font-size: 16px; letter-spacing: 3px; }
+  #btn-continue { margin-bottom: 6px; }
+  #btn-continue .continue-info { font-size: 9px; margin-top: 2px; }
+}
