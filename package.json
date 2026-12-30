@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "acorn": "^8.19.2",
-    "postprocessing": "^6.39.6",
     "three": "^0.170.0"
   },
   "devDependencies": {

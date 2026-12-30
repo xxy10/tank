@@ -2,9 +2,11 @@
 // world.js — 渲染器 / 场景 / 灯光 / 地面 / postprocessing 特效链
 // ============================================================
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect,
-         ChromaticAberrationEffect, VignetteEffect, NoiseEffect,
-         BlendFunction, ToneMappingEffect, Effect } from 'postprocessing';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { clamp, damp, rand } from './util.js';
 
 // -------------------- 地面着色器 --------------------
@@ -37,17 +39,17 @@ float gridLine(vec2 p, float cell, float width) {
 }
 void main() {
   vec2 p = vWorld.xz;
-  vec3 base = vec3(0.030, 0.040, 0.072);
+  vec3 base = vec3(0.042, 0.056, 0.098);
   float cellN = hash21(floor(p / 16.0));
-  base += vec3(0.012, 0.018, 0.035) * (cellN - 0.5) * 2.0;
+  base += vec3(0.016, 0.024, 0.046) * (cellN - 0.5) * 2.0;
   float n = noise2(p * 0.16) * 0.6 + noise2(p * 0.55) * 0.4;
-  base += vec3(0.02, 0.024, 0.03) * n;
+  base += vec3(0.028, 0.034, 0.042) * n;
 
   float minor = gridLine(p, 2.0, 1.2);
   float major = gridLine(p, 10.0, 1.6);
-  vec3 gridCol = vec3(0.10, 0.42, 0.62);
-  base += gridCol * minor * 0.10;
-  base += gridCol * major * 0.28;
+  vec3 gridCol = vec3(0.13, 0.52, 0.75);
+  base += gridCol * minor * 0.13;
+  base += gridCol * major * 0.34;
 
   vec2 g10 = abs(fract(p / 10.0 - 0.5) - 0.5);
   float node = smoothstep(0.06, 0.0, max(g10.x, g10.y));
@@ -65,8 +67,8 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-// -------------------- 受击/低血量 自定义全屏特效 --------------------
-const DamageFlashShader = {
+// -------------------- FinalFX: 受击红边 / 低血量脉动 / 闪白 / 噪点 --------------------
+const FinalFXShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
@@ -74,35 +76,25 @@ const DamageFlashShader = {
     uFlash: { value: 0 },
     uRed: { value: 0 },
   },
-  vertexShader: /* glsl */`
-    varying vec2 vUv;
+  vertexShader: `varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: /* glsl */`
-    precision highp float;
+  fragmentShader: `precision highp float;
     uniform sampler2D tDiffuse;
     uniform float uTime, uLowHp, uFlash, uRed;
     varying vec2 vUv;
-    void mainImage(in vec2 inUV, out vec4 outColor) {
-      vec4 col = texture2D(tDiffuse, inUV);
-      vec2 c = inUV - 0.5;
+    void main() {
+      vec4 col = texture2D(tDiffuse, vUv);
+      vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
       float edge = smoothstep(0.05, 0.55, r2 * 1.9);
       col.rgb += vec3(0.85, 0.05, 0.03) * uRed * edge * 1.6;
       col.rgb += vec3(0.55, 0.05, 0.03) * uLowHp * edge * (0.5 + 0.5 * sin(uTime * 5.5));
       col.rgb += vec3(1.0, 0.94, 0.8) * uFlash * 0.45;
-      outColor = col;
+      float n = fract(sin(dot(vUv * vec2(1234.5, 987.6) + uTime * 41.7, vec2(12.9898, 78.233))) * 43758.5453);
+      col.rgb += (n - 0.5) * 0.022;
+      gl_FragColor = col;
     }`,
 };
-
-class DamageFlashEffect extends Effect {
-  constructor() {
-    super('DamageFlash', DamageFlashShader.fragmentShader, {
-      uniforms: new Map(Object.entries(DamageFlashShader.uniforms)),
-      vertexShader: DamageFlashShader.vertexShader,
-      blendFunction: BlendFunction.NORMAL,
-    });
-  }
-}
 
 export function createWorld(canvas) {
   const _v = new THREE.Vector3();
@@ -114,18 +106,18 @@ export function createWorld(canvas) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const FOG_COLOR = new THREE.Color(0x070a16);
+  const FOG_COLOR = new THREE.Color(0x0b1226);
   scene.background = FOG_COLOR.clone();
-  scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), 0.0105);
+  scene.fog = new THREE.FogExp2(FOG_COLOR.getHex(), 0.0095);
 
   const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 420);
   camera.position.set(0, 21, 15.5);
 
   // ---------------- 灯光 ----------------
-  const hemi = new THREE.HemisphereLight(0x7f9cff, 0x1a1226, 0.5);
+  const hemi = new THREE.HemisphereLight(0x8fb0ff, 0x241a33, 0.75);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffe9d0, 2.0);
+  const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
   sun.position.set(14, 26, 10);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -139,11 +131,11 @@ export function createWorld(canvas) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const rim = new THREE.DirectionalLight(0x6f8cff, 0.85);
+  const rim = new THREE.DirectionalLight(0x7f9cff, 1.1);
   rim.position.set(-12, 14, -16);
   scene.add(rim);
 
-  const fill = new THREE.PointLight(0xff8a1e, 26, 55, 2);
+  const fill = new THREE.PointLight(0xff8a1e, 34, 60, 2);
   fill.position.set(0, 6, 8);
   scene.add(fill);
 
@@ -231,28 +223,17 @@ export function createWorld(canvas) {
   dust.frustumCulled = false;
   scene.add(dust);
 
-  // ---------------- 后处理: postprocessing ----------------
+  // ---------------- 后处理链 (three 自带 + 自定义 FinalFX) ----------------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloomEffect = new BloomEffect({
-    intensity: 0.9,
-    luminanceThreshold: 0.55,
-    luminanceSmoothing: 0.25,
-    mipmapBlur: true,
-    radius: 0.72,
-  });
-  const chromaticEffect = new ChromaticAberrationEffect({
-    blendFunction: BlendFunction.SCREEN,
-    radial: true,
-    strength: 0.0016,
-    hue: 0,
-  });
-  const vignetteEffect = new VignetteEffect({ darkness: 0.42, offset: new THREE.Vector2() });
-  const noiseEffect = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, opacity: 0.05 });
-  const damageEffect = new DamageFlashEffect();
-  composer.addPass(new EffectPass(camera,
-    bloomEffect, chromaticEffect, vignetteEffect, noiseEffect, damageEffect));
-  composer.addPass(new ToneMappingEffect());
+  const bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.85, 0.65, 0.6
+  );
+  composer.addPass(bloomPass);
+  const finalFXPass = new ShaderPass(FinalFXShader);
+  composer.addPass(finalFXPass);
+  composer.addPass(new OutputPass());
 
   // ---------------- 状态 ----------------
   const camState = {
@@ -278,7 +259,7 @@ export function createWorld(canvas) {
     flash(amount) { fx.flash = Math.min(1, fx.flash + amount); },
     redFlash(amount) { fx.red = Math.min(1, fx.red + amount); },
     setLowHp(v) { fx.lowHp = v; },
-    setCA(v) { chromaticEffect.strength = 0.0016 + v * 0.008; },
+    setCA(v) { /* 简化链无独立色差通道 */ },
 
     updateCamera(target, dt, opts = {}) {
       if (!camState.ready) { camState.target.copy(target); camState.ready = true; }
@@ -339,10 +320,10 @@ export function createWorld(canvas) {
 
       fx.flash = Math.max(0, fx.flash - dt * 3.2);
       fx.red = Math.max(0, fx.red - dt * 2.4);
-      damageEffect.uniforms.get('uTime').value = time;
-      damageEffect.uniforms.get('uFlash').value = fx.flash;
-      damageEffect.uniforms.get('uRed').value = fx.red;
-      damageEffect.uniforms.get('uLowHp').value = fx.lowHp;
+      finalFXPass.uniforms.uTime.value = time;
+      finalFXPass.uniforms.uFlash.value = fx.flash;
+      finalFXPass.uniforms.uRed.value = fx.red;
+      finalFXPass.uniforms.uLowHp.value = fx.lowHp;
     },
 
     render() { composer.render(); },
