@@ -1,0 +1,38 @@
+plugins {
+  id "com.android.application"
+}
+
+android {
+  namespace "com.steelstorm.game"
+  compileSdk 36
+  buildToolsVersion "36.1.0"
+
+  defaultConfig {
+    applicationId "com.steelstorm.game"
+    minSdk 24
+    targetSdk 36
+    versionCode 1
+    versionName "1.0.0"
+  }
+
+  buildTypes {
+    debug {
+      applicationIdSuffix ".debug"
+      versionNameSuffix "-debug"
+    }
+    release {
+      minifyEnabled false
+      proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+    }
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  // The game assets are generated into src/main/assets by scripts/build-android.mjs.
+  androidResources {
+    noCompress "glb", "bin", "png", "jpg", "webp", "wav", "mp3", "ogg"
+  }
+}

@@ -1,10 +1,11 @@
 // ============================================================
-// biomes.js — 地形生态区 (无尽战场按格子划分) 与各区主题敌人池
+// biomes.js — 地形生态区 (一张连续大世界: 中心废土 + 四象限) 与各区主题敌人池
 // ============================================================
-// 每个生态区有独立的地表主色/强调色/雾气/氛围粒子与场景道具配比,
+// 五大生态区拼成同一张无尽地图: 出生点周围是废土荒原圆盘, 外围按 x/z 象限
+// 划分为四块互不相交的巨型生态区 (边界带正弦扰动, 呈自然的波浪曲线)。
+// 地面着色器逐像素按同一规则取色, 因此站在边界上能同时看到两块地形拼在一起。
 // 刷怪时按玩家所在生态区的 enemySet 过滤, 不同地形出现不同主题的敌群。
 
-export const BIOME_CELL = 96; // 生态区格子边长 (米), 原点格子固定为废土荒原
 
 // 敌人主题池: 42 种普通敌人全部至少属于一个生态区, 各生态区互不完全重叠
 const WASTELAND_ENEMIES = [
@@ -71,38 +72,23 @@ for (const b of BIOMES) b.enemySet = new Set(b.enemies);
 const BIOME_MAP = new Map(BIOMES.map((b) => [b.id, b]));
 export function biomeById(id) { return BIOME_MAP.get(id) || BIOMES[0]; }
 
-function cellHash(cx, cz) {
-  let h = (Math.imul(cx | 0, 374761393) ^ Math.imul(cz | 0, 668265263)) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
+// ---- 连续大世界布局 (JS 判定; world.js 的地面着色器内嵌同一份规则) ----
+// 中心圆盘 = 废土荒原; 四象限按扰动后的 (x,z) 符号划分:
+//   x>=0,z>=0 → 熔岩裂谷 | x<0,z>=0 → 虫巢沼泽
+//   x>=0,z<0  → 晶簇矿原 | x<0,z<0  → 机械废墟
+const WAVE_AMP = 9;      // 象限边界的波浪扰动幅度 (米)
+const CENTER_R = 116;    // 中心废土圆盘半径 (米)
 
-/** 返回坐标所在生态区格子 [cx, cz] (原点位于 0,0 格中心区域) */
-export function biomeCellAt(x, z) {
-  return [
-    Math.floor((x + BIOME_CELL * 0.5) / BIOME_CELL),
-    Math.floor((z + BIOME_CELL * 0.5) / BIOME_CELL),
-  ];
-}
-
-/** 查询世界坐标 (x,z) 对应的生态区 */
+/** 查询世界坐标 (x,z) 对应的生态区 (整张地图连续无缝) */
 export function biomeAt(x, z) {
-  const [cx, cz] = biomeCellAt(x, z);
-  if (cx === 0 && cz === 0) return BIOMES[0];
-  const h = cellHash(cx, cz);
-  // 原点周围一圈固定为其他 4 种生态区之一, 保证离开出生地很快遇到不同地形
-  if (Math.max(Math.abs(cx), Math.abs(cz)) === 1) {
-    return BIOMES[1 + (h % (BIOMES.length - 1))];
-  }
-  let total = 0;
-  for (const b of BIOMES) total += b.weight;
-  let r = (h / 4294967296) * total;
-  for (const b of BIOMES) {
-    r -= b.weight;
-    if (r <= 0) return b;
-  }
-  return BIOMES[0];
+  const r = Math.hypot(x, z);
+  const centerEdge = CENTER_R + Math.sin(Math.atan2(z, x) * 3.0) * 10;
+  if (r < centerEdge) return BIOMES[0];
+  // 象限边界沿正弦波扰动, 呈自然曲线而非直线
+  const qx = x + Math.sin(z * 0.021) * WAVE_AMP;
+  const qz = z + Math.sin(x * 0.019) * WAVE_AMP;
+  if (qz >= 0) return qx >= 0 ? biomeById('lava') : biomeById('hive');
+  return qx >= 0 ? biomeById('crystal') : biomeById('industrial');
 }
 
 /** 某敌人会出现在哪些生态区 (供图鉴显示) */

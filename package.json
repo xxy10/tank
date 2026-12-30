@@ -8,6 +8,9 @@
     "build": "vite build",
     "build:web": "vite build",
     "build:win": "node scripts/build-windows.mjs",
+    "build:desktop": "node scripts/build-tauri.mjs",
+    "build:android": "node scripts/build-android.mjs",
+    "setup:toolchain": "node scripts/setup-toolchain.mjs",
     "icon": "python scripts/make-icon.py",
     "preview": "vite preview --host"
   },

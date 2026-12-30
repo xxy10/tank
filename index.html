@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>钢铁狂潮 STEEL STORM · 坦克肉鸽</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>" />
   <link rel="stylesheet" href="./src/style.css" />
@@ -74,6 +74,7 @@
         <div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>
       </div>
       <div class="menu-record" id="menu-record"></div>
+      <button id="btn-continue" class="btn-primary hidden">▶ 继续作战 <span id="continue-info" class="continue-info"></span></button>
       <button id="btn-start" class="btn-primary">开 始 作 战</button>
       <div class="menu-hint">主炮全自动瞄准 · 站在碎片附近自动吸取 · 升级时从 3 张强化中选择 1 张</div>
     </div>
@@ -114,7 +115,7 @@
           </div>
           <div class="pause-right">
             <div id="pause-buff-detail" class="detail-box">
-              <div class="detail-empty">点击左侧强化图标<br>查看等级、详细说明与升华路线</div>
+              <div class="detail-empty">点击左侧强化图标<br>或 手柄方向键选择 + A 确认<br>查看等级、详细说明与升华路线</div>
             </div>
           </div>
         </div>
@@ -128,7 +129,7 @@
           </div>
           <div class="pause-right">
             <div id="codex-detail" class="detail-box">
-              <div class="detail-empty">点击左侧敌人<br>查看技能详细说明与属性</div>
+              <div class="detail-empty">点击左侧敌人<br>或 手柄方向键选择 + A 确认<br>查看技能详细说明与属性</div>
             </div>
           </div>
         </div>
@@ -136,6 +137,7 @@
 
       <div class="pause-btns">
         <button id="btn-resume" class="btn-primary">继续作战</button>
+        <button id="btn-save-quit" class="btn-ghost">💾 保存并退出</button>
         <button id="btn-restart-pause" class="btn-ghost">放弃并重新开始</button>
       </div>
     </div>

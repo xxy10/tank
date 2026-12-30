@@ -6,7 +6,8 @@ import { ENEMY_DEFS, BOSS_DEFS, ELITE_ALIVE_CAP, eliteTierDef, difficultyAt, wav
 import { biomeAt } from './biomes.js';
 import { BASE_STATS, recomputeStats, drawThree, xpNeed, UPGRADE_MAP, ASC_MAP } from './upgrades.js';
 import { sfx } from './audio.js';
-import { clamp, rand, dist2, TAU } from './util.js';
+import { saveRun, loadRunData, clearRun } from './save.js';
+import { clamp, rand, dist2, TAU, fmtTime } from './util.js';
 
 // ------------------------------------------------------------
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
@@ -169,12 +170,13 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.state = s;
     if (s === 'menu') { ui.showOnly('menu'); ui.showMenu(G.run.best); }
     else if (s === 'levelup') ui.showOnly('levelup');
-    else if (s === 'paused') ui.showPause([...G.upgrades]);
-    else if (s === 'over') ui.showGameover({ run: G.run, upgrades: [...G.upgrades] });
-    else if (s === 'playing') ui.showOnly('hud-only');
+    else if (s === 'paused') { ui.showPause([...G.upgrades]); saveRun(G); }
+    else if (s === 'over') { clearRun(); ui.showGameover({ run: G.run, upgrades: [...G.upgrades] }); }
+    else if (s === 'playing') { saveRun(G); ui.showOnly('hud-only'); }
   }
 
   function startRun() {
+    clearRun();
     G.upgrades.clear();
     G.player.hp = 100; G.player.shield = 0;
     G.player.pos.set(0, 0, 0);
@@ -208,6 +210,52 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     world.setLowHp(0);
     setState('playing');
     sfx.select();
+  }
+
+  /** 从快照恢复局内进度 (中途退出后继续) */
+  function resumeRun() {
+    const data = loadRunData();
+    if (!data) return false;
+    // 以 startRun 的清场为基底, 再覆盖持久化字段
+    startRun();
+    const R = G.run, p = G.player;
+    R.time = data.time || 0;
+    R.level = data.level || 1;
+    R.xp = data.xp || 0;
+    R.xpNeed = data.xpNeed || xpNeed(R.level);
+    R.kills = data.kills || 0;
+    R.dmgDealt = data.dmgDealt || 0;
+    R.pendingLevels = data.pendingLevels || 0;
+    R.bossIndex = data.bossIndex || 0;
+    R.bossTimer = data.bossTimer || R.time + 120;
+    R.rerolls = data.rerolls || 1;
+    R.diff = dynamicDiff();
+    R.waveLabel = waveLabel(R.time);
+    const bio = biomeAt(p.pos.x, p.pos.z);
+    R.biomeId = bio.id; R.biomeName = bio.name;
+    G._revived = !!data.revived;
+    G._powerRatio = data.powerRatio || 1;
+    G._powerFactor = data.powerFactor || 1;
+    G._powerFrom = data.powerFrom || G._powerFactor;
+    G._powerTo = data.powerTo || G._powerFactor;
+    G._powerElapsed = data.powerElapsed != null ? data.powerElapsed : POWER_RAMP_DUR;
+    p.hp = data.hp || 100;
+    p.shield = data.shield || 0;
+    p.yaw = data.yaw || 0;
+    if (Array.isArray(data.pos)) p.pos.set(data.pos[0], 0, data.pos[1]);
+    G.upgrades.clear();
+    for (const [id, n] of data.upgrades) G.upgrades.set(id, n);
+    recompute();
+    // 恢复后 hp 可能超过 maxHp 之外的异常值, 钳一下
+    p.hp = clamp(p.hp, 1, G.stats.maxHp);
+    p.shield = Math.min(p.shield, G.stats.shieldMax);
+    R.rerolls = Math.max(R.rerolls, 0);
+    tank.root.position.copy(p.pos);
+    tank.root.rotation.y = p.yaw;
+    setState('playing');
+    ui.toastBig('已恢复上次进度', `存活 ${fmtTime(R.time)} · Lv.${R.level}`);
+    sfx.select();
+    return true;
   }
 
   // ---------------- 玩家受伤 ----------------
@@ -557,14 +605,47 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (inp.down) wz += 1;
     if (inp.left) wx -= 1;
     if (inp.right) wx += 1;
+    // 触屏摇杆的模拟量轴 (优先级高于方向键, 力度 0..1 带方向)
+    if (inp.axisX || inp.axisY) { wx = inp.axisX; wz = inp.axisY; }
     const il = Math.hypot(wx, wz);
-    if (il > 0) { wx /= il; wz /= il; }
+    if (il > 1) { wx /= il; wz /= il; }   // 模拟量小力度时保持原值 (可慢速移动)
     const tvx = wx * s.speed, tvz = wz * s.speed;
     const k = 1 - Math.exp(-(s.accel / Math.max(1, s.speed)) * dt);
     p.vel.x += (tvx - p.vel.x) * k;
     p.vel.z += (tvz - p.vel.z) * k;
     p.pos.x += p.vel.x * dt;
     p.pos.z += p.vel.z * dt;
+
+    // 场景道具碰撞: 圆形推出 + 沿切线滑动 (岩石/水晶/熔岩池/玄武岩/废墟/残骸)
+    const TANK_R = 1.05;
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      for (const pr of G.world.props) {
+        const cr = pr.radius || 0;
+        if (cr <= 0) continue;
+        const dx = p.pos.x - pr.group.position.x;
+        const dz = p.pos.z - pr.group.position.z;
+        const rr = cr + TANK_R;
+        if (dx * dx + dz * dz >= rr * rr) continue;
+        let d = Math.hypot(dx, dz);
+        let nx, nz;
+        if (d < 1e-4) {
+          // 恰好在道具中心 (退化情况): 沿速度反方向推出, 静止时任选方向
+          const vl = Math.hypot(p.vel.x, p.vel.z);
+          if (vl > 1e-4) { nx = -p.vel.x / vl; nz = -p.vel.z / vl; }
+          else { nx = 1; nz = 0; }
+        } else {
+          nx = dx / d; nz = dz / d;
+        }
+        p.pos.x = pr.group.position.x + nx * rr;
+        p.pos.z = pr.group.position.z + nz * rr;
+        // 消除撞向道具的速度分量, 保留切向分量 → 贴边滑行不卡死
+        const vn = p.vel.x * nx + p.vel.z * nz;
+        if (vn < 0) { p.vel.x -= nx * vn; p.vel.z -= nz * vn; }
+        moved = true;
+      }
+      if (!moved) break;
+    }
     // 朝向 (坦克模型局部 +X 为车头: rotation.y = atan2(-dz, dx) 使 +X 指向移动方向)
     const speed = Math.hypot(p.vel.x, p.vel.z);
     if (speed > 0.6) {
@@ -628,6 +709,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
 
     if (G.state === 'playing') {
       R.time += dtRaw; // 时间用真实时间算难度
+      // 定期自动存档 (暂停/切后台会再存一次, 中途退出最多丢 5 秒进度)
+      G._saveT = (G._saveT || 0) + dtRaw;
+      if (G._saveT > 5) { G._saveT = 0; saveRun(G); }
       // 生态区切换: 提示新地形并切换对应主题敌群 (刷怪器读取玩家当前生态区)
       const bio = biomeAt(G.player.pos.x, G.player.pos.z);
       if (bio.id !== R.biomeId) {
@@ -728,6 +812,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G,
     onKill,
     start: startRun,
+    resume: resumeRun,
     update,
     setState,
     damagePlayer,
@@ -750,5 +835,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       for (const e of enemies.list.slice()) if (!e.dead) enemies.damage(e, 1e9, {});
     },
     setInput(key, down) { G.input[key] = down; },
+    /** 触屏摇杆模拟量轴 (x: 右正 / y: 下正, -1..1) */
+    setAxis(x, y) { G.input.axisX = x || 0; G.input.axisY = y || 0; },
   };
 }

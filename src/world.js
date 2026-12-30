@@ -26,6 +26,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 
+// 逐像素按世界坐标计算生态区 (与 biomes.js 的 JS 判定同一份规则):
+// 中心废土圆盘 + 四象限大区块, 因此站在分界线上能同时看到两块地形拼在一起。
 const GROUND_FRAG = /* glsl */`
 precision highp float;
 varying vec3 vWorld;
@@ -33,8 +35,14 @@ uniform float uTime;
 uniform vec3 uPlayer;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
-uniform vec3 uBaseColor;
 uniform vec3 uAccent;
+// 五大生态区配色 (显式 uniform, 避免 GLSL ES 1.0 动态索引数组的兼容问题):
+// 0 废土 / 1 熔岩 / 2 晶簇 / 3 机械 / 4 虫巢
+uniform vec3 uB0; uniform vec3 uA0;
+uniform vec3 uB1; uniform vec3 uA1;
+uniform vec3 uB2; uniform vec3 uA2;
+uniform vec3 uB3; uniform vec3 uA3;
+uniform vec3 uB4; uniform vec3 uA4;
 
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 float noise2(vec2 p) {
@@ -47,33 +55,59 @@ float gridLine(vec2 p, float cell, float width) {
   vec2 g = abs(fract(p / cell - 0.5) - 0.5) / fwidth(p / cell);
   return 1.0 - min(min(g.x, g.y) / width, 1.0);
 }
+
+// 返回世界坐标所属生态区索引 (0..4), 与 biomes.js 的 biomeAt() 保持一致
+float biomeIndexAt(vec2 p) {
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float edge = 116.0 + sin(ang * 3.0) * 10.0;   // 中心废土圆盘的波浪边缘
+  if (r < edge) return 0.0;
+  float qx = p.x + sin(p.y * 0.021) * 9.0;       // 象限边界的正弦扰动
+  float qz = p.y + sin(p.x * 0.019) * 9.0;
+  if (qz >= 0.0) return qx >= 0.0 ? 1.0 : 4.0;   // +x+z 熔岩 | -x+z 虫巢
+  return qx >= 0.0 ? 2.0 : 3.0;                  // +x-z 晶簇 | -x-z 机械
+}
+
 void main() {
   vec2 p = vWorld.xz;
-  vec3 base = uBaseColor;
+  float bi = biomeIndexAt(p);
+  vec3 baseC; vec3 accentC;
+  if (bi < 0.5)      { baseC = uB0; accentC = uA0; }
+  else if (bi < 1.5) { baseC = uB1; accentC = uA1; }
+  else if (bi < 2.5) { baseC = uB2; accentC = uA2; }
+  else if (bi < 3.5) { baseC = uB3; accentC = uA3; }
+  else               { baseC = uB4; accentC = uA4; }
+
   float cellN = hash21(floor(p / 16.0));
-  base += (uBaseColor * 0.45 + uAccent * 0.03) * (cellN - 0.5) * 2.0;
+  baseC += (baseC * 0.45 + accentC * 0.03) * (cellN - 0.5) * 2.0;
   float n = noise2(p * 0.16) * 0.6 + noise2(p * 0.55) * 0.4;
-  base += vec3(0.028, 0.034, 0.042) * n;
+  baseC += vec3(0.028, 0.034, 0.042) * n;
 
   float minor = gridLine(p, 2.0, 1.2);
   float major = gridLine(p, 10.0, 1.6);
-  vec3 gridCol = uAccent;
-  base += gridCol * minor * 0.13;
-  base += gridCol * major * 0.34;
+  baseC += accentC * minor * 0.13;
+  baseC += accentC * major * 0.34;
 
   vec2 g10 = abs(fract(p / 10.0 - 0.5) - 0.5);
   float node = smoothstep(0.06, 0.0, max(g10.x, g10.y));
-  base += (uAccent * 1.25 + vec3(0.14)) * node * 0.22;
+  baseC += (accentC * 1.25 + vec3(0.14)) * node * 0.22;
+
+  // 生态区分界线: 两侧索引不同的像素勾一条微光描边, 直观呈现拼图边界
+  float biR = biomeIndexAt(p + vec2(1.5, 0.0));
+  float biU = biomeIndexAt(p + vec2(0.0, 1.5));
+  if (biR != bi || biU != bi) {
+    baseC += accentC * 0.30 + vec3(0.04, 0.06, 0.08);
+  }
 
   float d = length(p - uPlayer.xz);
   float ring = smoothstep(0.08, 0.0, abs(fract(d / 8.0) - 0.5) * 8.0);
   float ringFade = smoothstep(22.0, 4.0, d);
-  base += uAccent * ring * ringFade * 0.10;
+  baseC += uAccent * ring * ringFade * 0.10;
   float glow = smoothstep(9.0, 0.0, d);
-  base += uAccent * glow * 0.35;
+  baseC += uAccent * glow * 0.35;
 
   float fogF = 1.0 - exp(-pow(length(cameraPosition - vWorld) * uFogDensity, 2.0));
-  vec3 col = mix(base, uFogColor, fogF);
+  vec3 col = mix(baseC, uFogColor, fogF);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -125,12 +159,11 @@ export function createWorld(canvas) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   // 生态区配色 (平滑过渡): 初始为 0 号生态区「废土荒原」
+  // 地表基色已改为着色器逐像素取各区颜色, 这里只保留雾/尘埃/强调色的氛围过渡
   const BIOME0 = BIOMES[0];
-  const _curBase = new THREE.Color().setRGB(...BIOME0.ground);
   const _curAccent = new THREE.Color().setRGB(...BIOME0.accent);
   const _curFog = new THREE.Color(BIOME0.fog);
   const _curDust = new THREE.Color(BIOME0.dust);
-  const _tgtBase = _curBase.clone();
   const _tgtAccent = _curAccent.clone();
   const _tgtFog = _curFog.clone();
   const _tgtDust = _curDust.clone();
@@ -171,6 +204,13 @@ export function createWorld(canvas) {
   scene.add(fill);
 
   // ---------------- 地面 ----------------
+  const BIOME_IDX = { wasteland: 0, lava: 1, crystal: 2, industrial: 3, hive: 4 };
+  const biomeU = {};
+  for (const b of BIOMES) {
+    const i = BIOME_IDX[b.id] ?? 0;
+    biomeU['uB' + i] = { value: new THREE.Color().setRGB(...b.ground) };
+    biomeU['uA' + i] = { value: new THREE.Color().setRGB(...b.accent) };
+  }
   const groundMat = new THREE.ShaderMaterial({
     vertexShader: GROUND_VERT,
     fragmentShader: GROUND_FRAG,
@@ -179,8 +219,8 @@ export function createWorld(canvas) {
       uPlayer: { value: new THREE.Vector3() },
       uFogColor: { value: _curFog },
       uFogDensity: { value: 0.0105 },
-      uBaseColor: { value: _curBase },
       uAccent: { value: _curAccent },
+      ...biomeU,
     },
   });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), groundMat);
@@ -289,6 +329,11 @@ export function createWorld(canvas) {
     }
     return list[0][0];
   }
+  /** 该道具类型是否属于此生态区的道具配比表 (跨区遗留道具判定) */
+  function kindInBiome(kind, biome) {
+    for (const [k] of biome.props) if (k === kind) return true;
+    return false;
+  }
   function setPropKind(p, kind) {
     if (p.kind === kind) return;
     if (p.inner) p.group.remove(p.inner);
@@ -297,6 +342,8 @@ export function createWorld(canvas) {
     p.group.add(p.inner);
     p.kind = kind;
   }
+  // 各道具的碰撞半径系数 (× 缩放 s; 0 = 可穿行的平面贴地道具)
+  const PROP_COLLIDE = { rock: 1.05, crystal: 0.95, lava: 1.2, basalt: 0.75, ruin: 1.15, wreck: 0.95, crater: 0 };
   function respawnProp(p, around, initial) {
     const a = Math.random() * Math.PI * 2;
     const r = initial ? rand(66, 14) : rand(58, 30);
@@ -306,7 +353,10 @@ export function createWorld(canvas) {
     p.group.rotation.y = Math.random() * 6.28;
     const s = rand(1.7, 0.5);
     p.group.scale.setScalar(s);
-    setPropKind(p, pickPropKind(biomeAt(x, z)));
+    const kind = pickPropKind(biomeAt(x, z));
+    setPropKind(p, kind);
+    // 碰撞体: 按类型估算半径 (弹坑可踩, 其余为实体障碍)
+    p.radius = (PROP_COLLIDE[kind] || 0) * s;
     p.group.visible = true;
   }
   const PROP_N = 84;
@@ -465,18 +515,16 @@ export function createWorld(canvas) {
       ground.position.x = playerPos.x;
       ground.position.z = playerPos.z;
 
-      // 生态区切换: 平滑过渡地表/雾气/尘埃/余烬, 并按新地形主题重排场景道具
+      // 生态区切换: 平滑过渡雾气/尘埃/余烬; 道具不再瞬间全部重排,
+      // 而是按各自位置的生态区渐进重排 (视野外的旧主题道具逐批换新)
       const bio = biomeAt(playerPos.x, playerPos.z);
       if (bio !== curBiome) {
         curBiome = bio;
-        _tgtBase.setRGB(...bio.ground);
         _tgtAccent.setRGB(...bio.accent);
         _tgtFog.set(bio.fog);
         _tgtDust.set(bio.dust);
-        for (const p of props) respawnProp(p, playerPos, true);
       }
       const ck = 1 - Math.exp(-2.6 * Math.max(0.001, dt || 0.016));
-      _curBase.lerp(_tgtBase, ck);
       _curAccent.lerp(_tgtAccent, ck);
       _curFog.lerp(_tgtFog, ck);
       _curDust.lerp(_tgtDust, ck);
@@ -484,9 +532,23 @@ export function createWorld(canvas) {
       const emberT = Math.max(0.04, bio.ember + Math.sin(time * 2.1) * 0.04 * (bio.ember > 0.2 ? 1 : 0.4));
       emberMat.opacity += (emberT - emberMat.opacity) * ck;
 
+      // 道具维护: 离玩家太远的重生到前方; 位置落入新生态区、且类型不属于
+      // 该区的旧主题道具一并换装。每帧最多 2 个, 渐进过渡且无卡顿尖峰。
+      let recycled = 0;
       for (const p of props) {
         const dx = p.group.position.x - playerPos.x, dz = p.group.position.z - playerPos.z;
-        if (dx * dx + dz * dz > 82 * 82) respawnProp(p, playerPos, false);
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 82 * 82) {
+          if (recycled < 2) { respawnProp(p, playerPos, false); recycled++; }
+          continue;
+        }
+        if (recycled < 2 && d2 > 45 * 45) {
+          const here = biomeAt(p.group.position.x, p.group.position.z);
+          if (!kindInBiome(p.kind, here)) {
+            respawnProp(p, playerPos, false);
+            recycled++;
+          }
+        }
       }
 
       dust.position.set(playerPos.x, 0, playerPos.z);

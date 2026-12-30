@@ -4,6 +4,7 @@
 import { fmt, fmtTime } from './util.js';
 import { RARITY, UPGRADE_MAP, getAscendRoute } from './upgrades.js';
 import { CODEX_ENTRIES, CODEX_MAP, enemyCodexInfo, requestPortraits, getPortrait } from './codex.js';
+import { loadRunData } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,6 +51,8 @@ export function createUI() {
     goBuffs: $('go-buffs'),
     loading: $('loading'),
     menuRecord: $('menu-record'),
+    continueBtn: $('btn-continue'),
+    continueInfo: $('continue-info'),
     viewBtn: $('btn-view'),
   };
 
@@ -379,8 +382,9 @@ export function createUI() {
       }
     },
 
-    /** 选中并显示某个已获强化的详情 (可从 HUD 图标或暂停列表调用) */
+    /** 选中并显示某个已获强化的详情 (可从 HUD 图标/手柄导航调用) */
     selectBuff(id) {
+      ui._pauseSelBuff = id;
       ui.setPauseTab('buffs', true);
       if (el.pauseBuffs) {
         for (const n of el.pauseBuffs.querySelectorAll('.pause-buff')) {
@@ -395,6 +399,7 @@ export function createUI() {
     /** 选中并显示某个敌人的图鉴详情 */
     selectCodex(id) {
       ensureCodex();
+      ui._pauseSelCodex = id;
       renderCodexDetail(id);
     },
 
@@ -423,6 +428,12 @@ export function createUI() {
           el.menuRecord.innerHTML = '还没有作战纪录 — 成为第一个幸存者';
         }
         el.menuRecord.dataset.filled = '1';
+      }
+      // 中途退出的存档: 显示「继续作战」
+      const saved = loadRunData();
+      if (el.continueBtn && el.continueInfo) {
+        el.continueBtn.classList.toggle('hidden', !saved);
+        if (saved) el.continueInfo.textContent = `Lv.${saved.level} · 存活 ${fmtTime(saved.time)} · 击杀 ${fmt(saved.kills)}`;
       }
     },
     hideMenu() { el.menu.classList.add('hidden'); },

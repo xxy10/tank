@@ -3,6 +3,8 @@ dist/
 build/
 release/
 .tooling/
+desktop-tauri/target/
+desktop-tauri/gen/
 *.log
 .DS_Store
 .vite/
