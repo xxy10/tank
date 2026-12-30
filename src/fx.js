@@ -288,11 +288,11 @@ export function createFX(world) {
         if (!b.touched) {
           b.alpha -= dt * 7;
           if (b.alpha <= 0) { b.active = false; b.outer.visible = false; b.core.visible = false; continue; }
-          b.outer.material.opacity = b.alpha * 0.55;
-          b.core.material.opacity = b.alpha * 0.95;
+          b.outer.material.opacity = b.alpha * 0.34;
+          b.core.material.opacity = b.alpha * 0.42;
         } else {
-          b.outer.material.opacity = b.alpha * 0.55;
-          b.core.material.opacity = b.alpha * 0.95;
+          b.outer.material.opacity = b.alpha * 0.34;
+          b.core.material.opacity = b.alpha * 0.42;
           b.touched = false;
         }
       }
@@ -462,12 +462,13 @@ export function createFX(world) {
       const o = b.outer, co = b.core;
       o.visible = true; o.position.copy(_v1); o.quaternion.copy(_q1);
       co.visible = true; co.position.copy(_v1); co.quaternion.copy(_q1);
-      o.scale.set(width * 1.9, width * 1.9, len);
-      co.scale.set(width * 0.55, width * 0.55, len);
+      // 细而清晰的光束: 外晕约 1.0× 半宽, 内芯约 0.32× 半宽; 降低加色不透明度避免过曝刺眼
+      o.scale.set(width * 1.0, width * 1.0, len);
+      co.scale.set(width * 0.32, width * 0.32, len);
       o.material.color.set(color);
-      co.material.color.set(0xffffff);
-      o.material.opacity = alpha * 0.55;
-      co.material.opacity = alpha * 0.95;
+      co.material.color.set(color);
+      o.material.opacity = alpha * 0.34;
+      co.material.opacity = alpha * 0.42;
     },
 
     /** Boss 击毁大爆炸: 多重闪光/冲击环/火花/浓烟 */
