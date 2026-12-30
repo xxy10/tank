@@ -3,8 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { ENEMY_DEFS, BOSS_DEFS, difficultyAt, waveLabel } from './enemyDefs.js';
-import { BASE_STATS, recomputeStats, drawThree, UPGRADE_MAP } from './upgrades.js';
-import { sfx, resumeAudio } from './audio.js';
+import { BASE_STATS, recomputeStats, drawThree } from './upgrades.js';
+import { sfx } from './audio.js';
 import { clamp, rand, dist2, TAU } from './util.js';
 
 export function createGame(world, fx, tank, enemies, projectiles, weapons, pickups, ui) {
@@ -21,25 +21,31 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       rerolls: 1, diff: difficultyAt(0), waveLabel: 'I', best: 0,
     },
     spawnCards: [],
+    bonusPick: false,   // 当前选牌是否为宝箱等额外三选一 (不消耗 pendingLevels)
     timeScale: 1,
   };
+  G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
 
   try {
     G.run.best = parseFloat(localStorage.getItem('steelstorm_best') || 0) || 0;
   } catch (e) { G.run.best = 0; }
 
   function recompute() {
-    const prevMax = G.stats.maxHp;
+    const prevRerolls = G.stats.rerolls || 1;
     G.stats = recomputeStats(G.upgrades);
     // 顺手把当前 hp/shield 钳到上限 (maxHp 提升时补满差额由 heal 处理)
     if (G.player.hp > G.stats.maxHp) G.player.hp = G.stats.maxHp;
     G.player.shield = Math.min(G.player.shield, G.stats.shieldMax);
+    // 局内获得的"额外重抽"卡立刻生效
+    if (G.state === 'playing' || G.state === 'levelup') {
+      G.run.rerolls = Math.max(0, G.run.rerolls + (G.stats.rerolls - prevRerolls));
+    }
   }
 
   // ---------------- 状态切换 ----------------
   function setState(s) {
     G.state = s;
-    if (s === 'menu') ui.showMenu();
+    if (s === 'menu') { ui.showOnly('menu'); ui.showMenu(G.run.best); }
     else if (s === 'levelup') ui.showOnly('levelup');
     else if (s === 'paused') ui.showPause([...G.upgrades]);
     else if (s === 'over') ui.showGameover({ run: G.run, upgrades: [...G.upgrades] });
@@ -50,18 +56,30 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.upgrades.clear();
     G.player.hp = 100; G.player.shield = 0;
     G.player.pos.set(0, 0, 0);
+    G.player.vel.set(0, 0, 0);
     G.player.yaw = 0;
+    G.player.shieldDelayT = 0; G.player.iframe = 0;
     G.run.time = 0; G.run.level = 1; G.run.xp = 0;
     G.run.xpNeed = 26; G.run.kills = 0; G.run.dmgDealt = 0;
     G.run.pendingLevels = 0; G.run.spawnTimer = 0.8;
     G.run.bossIndex = 0; G.run.bossTimer = 120;
     G.run.rerolls = 1; G.run.diff = difficultyAt(0);
+    G.run.waveLabel = waveLabel(0);
+    G.bonusPick = false;
+    G.spawnCards = [];
+    G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
+    G.timeScale = 1;
+    blackholes.length = 0;
     enemies.clearAll();
     projectiles.clear();
     pickups.clear();
     weapons.clear();
     recompute();
-    recompute();
+    G.run.rerolls = G.stats.rerolls;
+    tank.root.visible = true;
+    tank.root.position.set(0, 0, 0);
+    tank.root.rotation.y = 0;
+    world.setLowHp(0);
     setState('playing');
     sfx.select();
     G.fx.levelUpBurst(0, 0);
@@ -83,7 +101,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       sfx.shield();
       if (p.shield <= 0 && s.shieldNova) fireNovaPlayer(1.2, 10, '#8ef2ff');
     }
-    if (s.deathNova && G._dnCd != null && G._dnCd <= 0) {
+    if (s.deathNova && (G._dnCd || 0) <= 0) {
       fireNovaPlayer(6.5, 18 * s.damage, 0xffd166);
       G._dnCd = 6;
     }
@@ -155,8 +173,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.pickups.spawnSpecial(e.pos.x + 1.5, e.pos.z, 'nuke');
       G.player.hp = Math.min(s.maxHp, G.player.hp + s.maxHp * 0.3);
       G.fx.dmgText(G.player.pos.x, 2.6, G.player.pos.z, '+30%', 'heal');
-      G.run.bossTimer = 120;
+      // 下一只 Boss 在 120 秒后 (按当前时间推进, 不是绝对时间)
+      G.run.bossTimer = G.run.time + 120;
       G.run.bossIndex++;
+      world.flash(0.35);
+      world.shake(0.6);
+      if (sfx.bigExplosion) sfx.bigExplosion();
       ui.toastBig('BOSS 已被击毁', `${e.def.name} DOWN`);
     }
   }
@@ -180,30 +202,47 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     sfx.levelup();
   }
 
+  /** 应用一张强化卡 (升级/宝箱共用) */
+  function applyCard(def) {
+    if (!def) return;
+    G.upgrades.set(def.id, (G.upgrades.get(def.id) || 0) + 1);
+    recompute();
+    if (def.id === 'repair_kit') {
+      G.player.hp = Math.min(G.stats.maxHp, G.player.hp + G.stats.maxHp * 0.5);
+    }
+  }
+
   function openLevelUp() {
     const R = G.run;
-    const cardIds = drawThree(G.upgrades, { stats: G.stats, run: { time: R.time } }, R.level <= 4 && R.kills < 30);
-    G.spawnCards = cardIds;
+    const cardDefs = drawThree(G.upgrades, { stats: G.stats, run: { time: R.time } }, R.level <= 4 && R.kills < 30);
+    G.spawnCards = cardDefs;
+    G.bonusPick = false;
     G.state = 'levelup';
     G.timeScale = 0.25;
-    ui.showLevelUp(cardIds, R.rerolls, R.pendingLevels, (idx) => pickCard(idx), () => reroll());
+    ui.showLevelUp(cardDefs, R.rerolls, R.pendingLevels, (idx) => pickCard(idx), () => reroll());
+  }
+
+  /** 传说宝箱: 必出稀有以上三选一 */
+  function openChestPick(defs, title, kicker) {
+    const R = G.run;
+    G.spawnCards = defs;
+    G.bonusPick = true;
+    G.state = 'levelup';
+    G.timeScale = 0.25;
+    ui.showLevelUp(defs, R.rerolls, 0, (idx) => pickCard(idx), () => reroll(), { title, kicker });
   }
 
   function pickCard(idx) {
     const def = G.spawnCards[idx];
     if (!def) return;
-    G.upgrades.set(def.id, (G.upgrades.get(def.id) || 0) + 1);
-    if (def.id === 'repair_kit') {
-      G.player.hp = Math.min(G.stats.maxHp + 15, G.player.hp + G.stats.maxHp * 0.5);
-      recompute();
-      G.player.hp = Math.min(G.stats.maxHp, G.player.hp);
-    }
-    recompute();
+    const wasBonus = G.bonusPick;
+    G.bonusPick = false;
+    applyCard(def);
     const R = G.run;
-    R.pendingLevels--;
+    if (!wasBonus) R.pendingLevels = Math.max(0, R.pendingLevels - 1);
     ui.hideLevelUp();
     sfx.select();
-    if (R.pendingLevels > 0 && G.state === 'levelup') openLevelUp();
+    if (R.pendingLevels > 0) openLevelUp();
     else { G.state = 'playing'; G.timeScale = 1; ui.showOnly('hud-only'); }
   }
 
@@ -211,9 +250,16 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     const R = G.run;
     if (R.rerolls <= 0) return;
     R.rerolls--;
-    const cardIds = drawThree(G.upgrades, { stats: G.stats, run: { time: R.time } }, false);
-    G.spawnCards = cardIds;
-    ui.showLevelUp(cardIds, R.rerolls, R.pendingLevels, (idx) => pickCard(idx), () => reroll());
+    const ctx = { stats: G.stats, run: { time: R.time } };
+    if (G.bonusPick) {
+      const defs = drawThree(G.upgrades, ctx, false, { chest: true });
+      G.spawnCards = defs;
+      ui.showLevelUp(defs, R.rerolls, 0, (idx) => pickCard(idx), () => reroll(), { title: '传说宝箱', kicker: 'LEGENDARY CHEST' });
+    } else {
+      const defs = drawThree(G.upgrades, ctx, false);
+      G.spawnCards = defs;
+      ui.showLevelUp(defs, R.rerolls, R.pendingLevels, (idx) => pickCard(idx), () => reroll());
+    }
     sfx.click();
   }
 
@@ -245,26 +291,20 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       sfx.explosion(1.5);
       ui.toastBig('核弹清洗', 'NUKE SWEEP');
     } else if (kind === 'chest') {
-      const ids = drawThree(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, false);
+      const ids = drawThree(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, false, { chest: true });
       const def = ids[0];
       if (def) {
-        G.upgrades.set(def.id, (G.upgrades.get(def.id) || 0) + 1);
-        recompute();
+        applyCard(def);
         ui.toastBig('宝箱: ' + def.name, def.desc.slice(0, 18));
       }
       sfx.select();
     } else if (kind === 'bigchest') {
-      // Boss 宝箱: 高稀有三选一
-      G.run.pendingLevels += 0; // 直接展示卡片
-      ui.toastBig('传说宝箱', 'LEGENDARY CHEST');
-      const cards = drawThree(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, false)
-        .filter((d) => d.rarity !== 'r1');
+      // Boss 宝箱: 必出稀有以上, 三选一
+      const cards = drawThree(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, false, { chest: true });
       if (cards.length) {
-        const def = cards[0];
-        G.upgrades.set(def.id, (G.upgrades.get(def.id) || 0) + 1);
-        recompute();
+        sfx.levelup();
+        openChestPick(cards, '传说宝箱 · 三选一', 'LEGENDARY CHEST');
       }
-      sfx.levelup();
     }
   }
 
@@ -306,19 +346,33 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
+  // 生成权重缓存: 解锁数量不变时复用 (避免每次刷怪都 filter/map 分配)
+  const spawnCache = { count: -1, defs: [], weights: [], total: 0 };
   function pickSpawnDef() {
     const t = G.run.time;
-    const pool = ENEMY_DEFS.filter((d) => d.unlock <= t);
-    const weights = pool.map((d) => {
-      let w = 1 / (1 + d.unlock / 120); // 越晚解锁权重略降
-      if (d.behavior === 'charger' || d.behavior === 'mortar' || d.behavior === 'beam') w *= 1.15;
-      return { d, w };
-    });
-    // 加权随机
-    let total = weights.reduce((a, x) => a + x.w, 0);
-    let r = Math.random() * total;
-    for (const x of weights) { r -= x.w; if (r <= 0) return x.d; }
-    return pool[0];
+    let unlocked = 0;
+    for (const d of ENEMY_DEFS) if (d.unlock <= t) unlocked++;
+    if (unlocked !== spawnCache.count) {
+      spawnCache.count = unlocked;
+      spawnCache.defs.length = 0;
+      spawnCache.weights.length = 0;
+      spawnCache.total = 0;
+      for (const d of ENEMY_DEFS) {
+        if (d.unlock > t) continue;
+        let w = 1 / (1 + d.unlock / 120); // 越晚解锁权重略降
+        if (d.behavior === 'charger' || d.behavior === 'mortar' || d.behavior === 'beam') w *= 1.15;
+        spawnCache.defs.push(d);
+        spawnCache.weights.push(w);
+        spawnCache.total += w;
+      }
+    }
+    if (!spawnCache.defs.length) return ENEMY_DEFS[0];
+    let r = Math.random() * spawnCache.total;
+    for (let i = 0; i < spawnCache.defs.length; i++) {
+      r -= spawnCache.weights[i];
+      if (r <= 0) return spawnCache.defs[i];
+    }
+    return spawnCache.defs[spawnCache.defs.length - 1];
   }
 
   // ---------------- 玩家移动 ----------------
@@ -390,38 +444,34 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   function update(dtRaw) {
     const dt = dtRaw * G.timeScale;
     const R = G.run;
-    G.timeScale += (1 - G.timeScale) * Math.min(1, dtRaw * 2.5);
+    // 选牌界面保持慢动作; 其他状态缓慢恢复常速
+    if (G.state !== 'levelup') G.timeScale += (1 - G.timeScale) * Math.min(1, dtRaw * 2.5);
+    // 时间缓流: 敌人移动/攻击速度 -12%
+    const enemyScale = G.stats.timeWarp ? 0.88 : 1;
 
     if (G.state === 'playing') {
       R.time += dtRaw; // 时间用真实时间算难度
       updatePlayer(dt);
       G.weapons.update(G, dt);
-      G.enemies.update(dt, G.player.pos, 1.2);
+      G.enemies.update(dt * enemyScale, G.player.pos, 1.2);
       G.projectiles.update(dt, G.player.pos, G.stats);
       G.pickups.update(dt, G.player.pos, G.stats.pickup, (v) => addXp(v * G.stats.xpGain), onSpecial);
-      spawner(dtRaw);
+      if (G.state === 'playing') spawner(dtRaw);
 
       // 低血量警示
       G.world.setLowHp(G.player.hp / G.stats.maxHp < 0.25 ? 1 : 0);
 
       // 死亡新星冷却
-      if (G.stats.deathNova && G._dnCd != null) {
-        G._dnCd = Math.max(0, G._dnCd - dt);
-      }
+      if (G.stats.deathNova) G._dnCd = Math.max(0, (G._dnCd || 0) - dt);
       // 黑洞
       if (G.stats.blackhole) {
-        G._bhCd = (G._bhCd ?? 12) - dt;
+        G._bhCd = (G._bhCd || 0) - dt;
         if (G._bhCd <= 0) {
           G._bhCd = 12;
           spawnBlackhole();
         }
         updateBlackholes(dt);
       }
-      // 弹幕反射
-      if (G.stats.reflect) {
-        // 在 enemies.update 之后检查 (爆炸清除在 explodeDamage 之外补充)
-      }
-      // Tesla/flamer 等已内建
 
       // 升级检查
       if (R.pendingLevels > 0 && G.state === 'playing') openLevelUp();
@@ -429,10 +479,10 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.ui.updateHUD(G, G.stats);
     } else if (G.state === 'levelup') {
       // 慢动作下继续渲染世界
-      G.enemies.update(dt * 0.3, G.player.pos, 1.2);
+      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2);
       G.ui.updateHUD(G, G.stats);
     } else if (G.state === 'dying') {
-      G.enemies.update(dt * 0.3, G.player.pos, 1.2);
+      G.enemies.update(dt * 0.3 * enemyScale, G.player.pos, 1.2);
     }
 
     G.world.updateCamera(G.player.pos, dtRaw, { leadX: G.player.vel.x * 0.12, leadZ: G.player.vel.z * 0.12 });

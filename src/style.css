@@ -78,6 +78,9 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bg0); co
 #danger { color: var(--orange-hi); }
 #btn-pause { width: 38px; height: 38px; border-radius: 10px; background: var(--panel); border: 1px solid var(--panel-line); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; letter-spacing: -2px; color: var(--cyan); transition: .15s; }
 #btn-pause:hover { background: rgba(92, 225, 255, .16); box-shadow: 0 0 12px rgba(92, 225, 255, .35); }
+#btn-view { width: 38px; height: 38px; border-radius: 10px; background: var(--panel); border: 1px solid var(--panel-line); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; color: var(--cyan); transition: .15s; }
+#btn-view:hover { background: rgba(92, 225, 255, .16); box-shadow: 0 0 12px rgba(92, 225, 255, .35); }
+#btn-view.active { background: rgba(255, 138, 30, .18); border-color: rgba(255, 138, 30, .65); color: var(--orange-hi); box-shadow: 0 0 14px rgba(255, 138, 30, .4); }
 
 /* ---- 右下 buff 栏 ---- */
 #buff-dock { position: absolute; right: 18px; bottom: 46px; width: 240px; max-height: 42vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 12px; padding: 8px 10px; backdrop-filter: blur(5px); }

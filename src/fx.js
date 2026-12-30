@@ -7,8 +7,7 @@ import { rand, TAU, clamp, hexToRgb } from './util.js';
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _q1 = new THREE.Quaternion();
-const UP = new THREE.Vector3(0, 1, 0);
-const ZERO = new THREE.Vector3(0, 0, 0);
+const FORWARD_Z = new THREE.Vector3(0, 0, 1);
 
 // -------------------- 粒子系统 (GPU Points) --------------------
 class ParticleSystem {
@@ -139,7 +138,16 @@ function makeGlowTexture() {
   return tex;
 }
 
-const col3 = (c) => (Array.isArray(c) ? c : hexToRgb('#' + c.toString(16).padStart(6, '0')).map(v => v / 255));
+const colorCache = new Map();
+function col3(c) {
+  if (Array.isArray(c)) return c;
+  let v = colorCache.get(c);
+  if (!v) {
+    v = hexToRgb('#' + c.toString(16).padStart(6, '0')).map((x) => x / 255);
+    colorCache.set(c, v);
+  }
+  return v;
+}
 
 export function createFX(world) {
   const scene = world.scene;
@@ -450,18 +458,32 @@ export function createFX(world) {
       const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.01;
       _v1.set(from.x, from.y, from.z);
       _v2.set(dx / len, dy / len, dz / len);
-      _q1.setFromUnitVectors(new THREE.Vector3(0, 0, 1), _v2);
-      for (const m of [b.outer, b.core]) {
-        m.visible = true;
-        m.position.copy(_v1);
-        m.quaternion.copy(_q1);
-      }
-      b.outer.scale.set(width * 1.9, width * 1.9, len);
-      b.core.scale.set(width * 0.55, width * 0.55, len);
-      b.outer.material.color.set(color);
-      b.core.material.color.set(0xffffff);
-      b.outer.material.opacity = alpha * 0.55;
-      b.core.material.opacity = alpha * 0.95;
+      _q1.setFromUnitVectors(FORWARD_Z, _v2);
+      const o = b.outer, co = b.core;
+      o.visible = true; o.position.copy(_v1); o.quaternion.copy(_q1);
+      co.visible = true; co.position.copy(_v1); co.quaternion.copy(_q1);
+      o.scale.set(width * 1.9, width * 1.9, len);
+      co.scale.set(width * 0.55, width * 0.55, len);
+      o.material.color.set(color);
+      co.material.color.set(0xffffff);
+      o.material.opacity = alpha * 0.55;
+      co.material.opacity = alpha * 0.95;
+    },
+
+    /** Boss 击毁大爆炸: 多重闪光/冲击环/火花/浓烟 */
+    bigExplosion(x, z) {
+      this.flashSprite(x, 2, z, 18, 0xffd6a0, 0.4, 1);
+      this.flashSprite(x, 1.5, z, 10, 0xffffff, 0.25, 0.95);
+      this.ring(x, z, { r0: 1, r1: 14, dur: 0.8, color: 0xffb060, opacity: 1 });
+      this.ring(x, z, { r0: 0.5, r1: 9, dur: 0.6, color: 0xffffff, opacity: 0.7 });
+      this.ring(x, z, { r0: 0.5, r1: 6, dur: 0.5, color: 0xff5a2a, opacity: 0.9 });
+      this.light(x, 3, z, 0xffb060, 160, 0.6);
+      this.burst(x, 1.2, z, { count: 90, color: 0xffb060, speedMin: 4, speedMax: 22, size: 0.5, life: 0.9 });
+      this.burst(x, 1.2, z, { count: 50, color: 0xfff0c8, speedMin: 6, speedMax: 26, size: 0.34, life: 0.6, gravity: 12 });
+      this.smokePuff(x, 1, z, { count: 16, size: 2.4, spread: 3.2, color: 0x1c1f2a });
+      world.shake(1.1);
+      world.flash(0.45);
+      world.fovKick(2.5);
     },
 
     /** 出生传送门 */

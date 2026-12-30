@@ -1,21 +1,28 @@
 // ============================================================
-// projectiles.js — 弹丸系统: 玩家弹 / 敌弹 / 爆炸伤害 / 预警圈
+// projectiles.js — 弹丸系统: 玩家弹 / 敌弹 / 爆炸伤害 / 预警圈 / 地雷
 // ============================================================
 import * as THREE from 'three';
-import { SpatialHash, dist2, TAU, rand } from './util.js';
+import { dist2, TAU, rand } from './util.js';
 import { sfx } from './audio.js';
-
-const sphereGeo = new THREE.SphereGeometry(0.5, 8, 6);
 
 export function createProjectiles(world, fx, enemies) {
   const scene = world.scene;
+  let curStats = null; // 每帧由 game 传入, 供暴击/连锁/反射等词条使用
+
+  // 共享材质缓存 (按颜色复用, 避免几百个同色独立材质)
+  const matCache = new Map();
+  function getMat(color) {
+    let m = matCache.get(color);
+    if (!m) { m = new THREE.MeshBasicMaterial({ color }); matCache.set(color, m); }
+    return m;
+  }
 
   // ---------- 玩家弹丸池 ----------
   const bullets = [];
   const MAX_BULLETS = 320;
   const bulletGeo = new THREE.SphereGeometry(0.16, 6, 5);
   for (let i = 0; i < MAX_BULLETS; i++) {
-    const m = new THREE.Mesh(bulletGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const m = new THREE.Mesh(bulletGeo, getMat(0xffffff));
     m.visible = false;
     scene.add(m);
     bullets.push({
@@ -44,10 +51,16 @@ export function createProjectiles(world, fx, enemies) {
     b.target = opts.target ?? null;
     b.turnRate = opts.turnRate ?? 0;
     b.accel = opts.accel ?? 0;
-    b.hitSet = b.kind === 'beam' ? new Set() : null;
+    // 穿透弹需要记录已命中目标, 避免同一目标重复结算
+    if (b.pierce > 0) {
+      if (!b.hitSet) b.hitSet = new Set();
+      else b.hitSet.clear();
+    } else {
+      b.hitSet = null;
+    }
     b.mesh.visible = true;
+    b.mesh.material = getMat(b.color);
     b.mesh.position.set(b.x, b.y, b.z);
-    b.mesh.material.color.set(b.color);
     b.mesh.scale.setScalar(b.size / 0.16);
     return b;
   }
@@ -57,7 +70,7 @@ export function createProjectiles(world, fx, enemies) {
   const MAX_EB = 400;
   const ebGeo = new THREE.SphereGeometry(0.22, 6, 5);
   for (let i = 0; i < MAX_EB; i++) {
-    const m = new THREE.Mesh(ebGeo, new THREE.MeshBasicMaterial({ color: 0xff6040 }));
+    const m = new THREE.Mesh(ebGeo, getMat(0xff6040));
     m.visible = false;
     scene.add(m);
     ebullets.push({
@@ -77,51 +90,59 @@ export function createProjectiles(world, fx, enemies) {
     b.dmg = dmg; b.color = color;
     b.life = 4;
     b.mesh.visible = true;
+    b.mesh.material = getMat(color);
     b.mesh.position.set(x, y, z);
-    b.mesh.material.color.set(color);
     return b;
   }
 
-  // ---------- 预警圈 (迫击炮落点) ----------
+  // ---------- 预警圈 (迫击炮/轰炸落点) ----------
   const warnings = [];
   for (let i = 0; i < 12; i++) {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
     m.rotation.x = -Math.PI / 2;
     m.visible = false;
     scene.add(m);
-    warnings.push({ mesh: m, active: false, x: 0, z: 0, t: 0, dur: 1.1, dmg: 0, aoe: 2.4 });
+    warnings.push({ mesh: m, active: false, x: 0, z: 0, t: 0, dur: 1.1, dmg: 0, aoe: 2.4, owner: 'enemy' });
   }
   let wCursor = 0;
-  function warnLanding(x, z, dmg, aoe, delay = 1.1) {
+  function warnLanding(x, z, dmg, aoe, delay = 1.1, opts = {}) {
     const w = warnings[wCursor]; wCursor = (wCursor + 1) % warnings.length;
     w.active = true; w.t = 0; w.dur = delay;
     w.x = x; w.z = z; w.dmg = dmg; w.aoe = aoe;
+    w.owner = opts.owner || 'enemy';
     w.mesh.visible = true;
     w.mesh.position.set(x, 0.05, z);
+    w.mesh.material.color.set(opts.color ?? (w.owner === 'player' ? 0xffd166 : 0xff3a3a));
     w.mesh.material.opacity = 0.75;
   }
 
-  // ---------- 地雷 ----------
+  // ---------- 地雷 (玩家与敌人共用池, 靠 owner 区分) ----------
   const mines = [];
-  for (let i = 0; i < 14; i++) {
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xff8a3a }));
+  const MAX_MINES = 24;
+  const mineGeo = new THREE.OctahedronGeometry(0.28, 0);
+  for (let i = 0; i < MAX_MINES; i++) {
+    const m = new THREE.Mesh(mineGeo, new THREE.MeshBasicMaterial({ color: 0xff8a3a }));
     m.visible = false;
     scene.add(m);
-    mines.push({ mesh: m, active: false, x: 0, z: 0, dmg: 45, radius: 3.2, arming: 0.5 });
+    mines.push({ mesh: m, active: false, x: 0, z: 0, dmg: 45, radius: 3.2, arming: 0.5, owner: 'player' });
   }
   let mineCursor = 0;
-  function dropMine(x, z, dmg, radius) {
-    const m = mines[mineCursor]; mineCursor = (mineCursor + 1) % mines.length;
+  function dropMine(x, z, dmg, radius, owner = 'player') {
+    const m = mines[mineCursor]; mineCursor = (mineCursor + 1) % MAX_MINES;
     m.active = true;
     m.x = x; m.z = z; m.dmg = dmg ?? 45; m.radius = radius ?? 3.2;
     m.arming = 0.5;
+    m.owner = owner;
     m.mesh.visible = true;
+    m.mesh.material.color.set(owner === 'enemy' ? 0xff3a3a : 0xff8a3a);
     m.mesh.position.set(x, 0.28, z);
   }
 
   // ---------- 爆炸伤害 (给玩家武器调用) ----------
   function explodeDamage(x, z, radius, dmg, opts = {}) {
     const near = api.query(x, z, radius + 1);
+    const critMul = opts.crit && curStats ? curStats.critMult : 1.5;
+    const baseDmg = dmg * (opts.crit ? critMul : 1);
     for (const e of near) {
       if (e.dead || e.state === 'spawn') continue;
       const dx = e.pos.x - x, dz = e.pos.z - z;
@@ -136,16 +157,60 @@ export function createProjectiles(world, fx, enemies) {
         knockX: opts.knock ? (-dx / d) * 8 : 0,
         knockZ: opts.knock ? (-dz / d) * 8 : 0,
       };
-      enemies.damage(e, dmg * falloff, o);
+      if (opts.crit) o.crit = true;
+      enemies.damage(e, baseDmg * falloff, o);
       if (opts.spark !== false) {
         fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, opts.sparkColor, o.dirX, o.dirZ);
       }
     }
   }
 
+  /** 主炮命中触发连锁闪电 (电磁弹头) */
+  function chainOnHit(x, y, z, dmg, jumps) {
+    const cand = api.query(x, z, 10);
+    const arr = [];
+    for (const e of cand) {
+      if (e.dead || e.state === 'spawn') continue;
+      const dx = e.pos.x - x, dz = e.pos.z - z;
+      arr.push({ e, d2: dx * dx + dz * dz });
+    }
+    arr.sort((a, b) => a.d2 - b.d2);
+    const n = Math.min(jumps, arr.length);
+    let fx0 = x, fy0 = y, fz0 = z;
+    for (let i = 0; i < n; i++) {
+      const e = arr[i].e;
+      const ty = e.pos.y + e.radius * 0.8;
+      fx.lightning(fx0, fy0, fz0, e.pos.x, ty, e.pos.z, 0x9fd8ff, 0.15);
+      enemies.damage(e, dmg, { dirX: 0, dirZ: 0 });
+      fx.hitSpark(e.pos.x, ty, e.pos.z, 0x9fd8ff, 0, 0);
+      fx0 = e.pos.x; fy0 = ty; fz0 = e.pos.z;
+    }
+    if (n > 0) sfx.zap();
+  }
+
+  /** 弹幕反射: 主炮爆炸清除范围内敌弹, 25% 反弹为玩家子弹 */
+  function reflectBullets(x, z, radius) {
+    const r2 = radius * radius;
+    for (const b of ebullets) {
+      if (!b.active) continue;
+      const dx = b.x - x, dz = b.z - z;
+      if (dx * dx + dz * dz > r2) continue;
+      b.active = false; b.mesh.visible = false;
+      fx.hitSpark(b.x, b.y, b.z, 0x9fe8ff, 0, 0);
+      if (Math.random() < 0.25) {
+        spawnBullet({
+          x: b.x, y: b.y, z: b.z,
+          vx: -b.vx * 1.15, vz: -b.vz * 1.15,
+          dmg: b.dmg * 2, radius: 0.26, color: 0x9fe8ff, size: 0.2,
+          pierce: 1, life: 1.6,
+        });
+      }
+    }
+  }
+
   // ---------- 每帧更新 ----------
   function update(dt, playerPos, stats) {
-    const pr = 1.1;
+    curStats = stats || null;
 
     // 玩家弹丸
     for (const b of bullets) {
@@ -157,7 +222,7 @@ export function createProjectiles(world, fx, enemies) {
         // 追踪: heading 朝向速度向量
         const dx = b.target.pos.x - b.x, dz = b.target.pos.z - b.z;
         const desired = Math.atan2(dz, dx);
-        let cur = Math.atan2(b.vz, b.vx);
+        const cur = Math.atan2(b.vz, b.vx);
         let diff = desired - cur;
         while (diff > Math.PI) diff -= TAU;
         while (diff < -Math.PI) diff += TAU;
@@ -194,15 +259,23 @@ export function createProjectiles(world, fx, enemies) {
           explodeDamage(b.x, b.z, rad, b.dmg, {
             knock: b.kind === 'rocket',
             sparkColor: b.color,
+            crit: b.crit,
           });
           fx.explode(b.x, b.z, { radius: rad * 0.6, color: b.color });
           if (b.kind === 'rocket' || b.kind === 'missile') {
+            // 电磁弹头 / 弹幕反射 (仅主炮弹)
+            if (b.kind === 'rocket' && curStats) {
+              if (curStats.chainOnHit) chainOnHit(b.x, 1.0, b.z, b.dmg * 0.5, curStats.chainOnHit);
+              if (curStats.reflect) reflectBullets(b.x, b.z, rad);
+            }
             b.active = false; b.mesh.visible = false; break;
           }
         } else {
-          const o = { dirX: b.vx, dirZ: b.vz };
-          enemies.damage(e, b.dmg, o);
-          fx.hitSpark(b.x, b.y, b.z, b.color, b.vx, b.vz);
+          const vl = Math.hypot(b.vx, b.vz) || 1;
+          const critMul = b.crit ? (curStats ? curStats.critMult : 1.5) : 1;
+          const o = { dirX: b.vx / vl, dirZ: b.vz / vl, crit: b.crit };
+          enemies.damage(e, b.dmg * critMul, o);
+          fx.hitSpark(b.x, b.y, b.z, b.color, b.vx / vl, b.vz / vl);
           if (b.pierce > 0) b.pierce--;
           else { b.active = false; b.mesh.visible = false; break; }
         }
@@ -235,8 +308,18 @@ export function createProjectiles(world, fx, enemies) {
       const k = w.t / w.dur;
       if (k >= 1) {
         w.active = false; w.mesh.visible = false;
-        explodeDamage(w.x, w.z, w.aoe, w.dmg, { knock: false });
-        fx.explode(w.x, w.z, { radius: w.aoe, color: 0xff5a2a });
+        if (w.owner === 'player') {
+          // 玩家迫击炮: 伤害敌人
+          explodeDamage(w.x, w.z, w.aoe, w.dmg, { knock: false, sparkColor: 0xffd166 });
+        } else {
+          // 敌方炮击: 范围伤害玩家
+          const dx = playerPos.x - w.x, dz = playerPos.z - w.z;
+          const rr = w.aoe + 0.7;
+          if (dx * dx + dz * dz < rr * rr) {
+            hooksRef.onPlayerHit({ dmg: w.dmg, x: w.x, z: w.z, color: 0xff5a2a, explosive: true });
+          }
+        }
+        fx.explode(w.x, w.z, { radius: w.aoe, color: w.owner === 'player' ? 0xffb060 : 0xff5a2a });
         sfx.explosion(1.1);
         continue;
       }
@@ -245,18 +328,36 @@ export function createProjectiles(world, fx, enemies) {
       w.mesh.scale.set(s, 1, s);
     }
 
-    // 地雷 (敌方)
+    // 地雷
     for (const m of mines) {
       if (!m.active) continue;
       m.arming -= dt;
       m.mesh.rotation.y += dt * 2;
-      const dx = m.x - playerPos.x, dz = m.z - playerPos.z;
-      if (m.arming <= 0 && dx * dx + dz * dz < 1.6 * 1.6) {
-        m.active = false; m.mesh.visible = false;
-        explodeDamage(m.x, m.z, m.radius, m.dmg, {});
-        hooksRef.onPlayerHit({ dmg: m.dmg * 0.5, x: m.x, z: m.z, color: 0xffaa3a, explosive: true });
-        fx.explode(m.x, m.z, { radius: m.radius, color: 0xff8a3a });
-        sfx.explosion(0.9);
+      if (m.owner === 'enemy') {
+        const dx = m.x - playerPos.x, dz = m.z - playerPos.z;
+        if (m.arming <= 0 && dx * dx + dz * dz < 1.8 * 1.8) {
+          m.active = false; m.mesh.visible = false;
+          hooksRef.onPlayerHit({ dmg: m.dmg * 0.5, x: m.x, z: m.z, color: 0xffaa3a, explosive: true });
+          fx.explode(m.x, m.z, { radius: m.radius, color: 0xff8a3a });
+          sfx.explosion(0.9);
+        }
+      } else {
+        // 玩家地雷: 敌人靠近时引爆
+        if (m.arming > 0) continue;
+        const near = api.query(m.x, m.z, 2.6);
+        let boom = false;
+        for (const e of near) {
+          if (e.dead || e.state === 'spawn') continue;
+          const dx = e.pos.x - m.x, dz = e.pos.z - m.z;
+          const rr = 1.4 + e.radius;
+          if (dx * dx + dz * dz < rr * rr) { boom = true; break; }
+        }
+        if (boom) {
+          m.active = false; m.mesh.visible = false;
+          explodeDamage(m.x, m.z, m.radius, m.dmg, { knock: true, sparkColor: 0xffb060 });
+          fx.explode(m.x, m.z, { radius: m.radius, color: 0xff8a3a });
+          sfx.explosion(1);
+        }
       }
     }
   }
@@ -264,13 +365,13 @@ export function createProjectiles(world, fx, enemies) {
   // ---------- 公开接口 ----------
   let hooksRef = null;
   const api = {
-    bullets, ebullets,
+    bullets, ebullets, mines,
     setHooks(h) { hooksRef = h; },
     spawnBullet,
     spawnEBullet,
     warnLanding,
-    dropEnemyMine(x, z) { dropMine(x, z, 22, 2.6); },
-    dropPlayerMine(x, z, dmg, radius) { dropMine(x, z, dmg, radius); },
+    dropEnemyMine(x, z) { dropMine(x, z, 22, 2.6, 'enemy'); },
+    dropPlayerMine(x, z, dmg, radius) { dropMine(x, z, dmg, radius, 'player'); },
     explodeDamage,
     update,
     clear() {

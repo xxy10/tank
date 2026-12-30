@@ -26,21 +26,24 @@ const gp = createGamepad();
 
 const game = createGame(world, fx, tank, enemies, projectiles, weapons, pickups, ui);
 
-// 敌人查询桥给弹丸系统
-projectiles.setQuery((x, z, r) => {
-  const out = [];
-  for (const e of enemies.list) {
-    if (e.dead || e.state === 'spawn') continue;
-    const dx = e.pos.x - x, dz = e.pos.z - z;
-    if (dx * dx + dz * dz < (r + e.radius) * (r + e.radius)) out.push(e);
-  }
-  return out;
-});
+// 敌人查询桥给弹丸系统 (走敌人系统内部的空间哈希, 避免每次 O(n) 全表扫描)
+projectiles.setQuery((x, z, r) => enemies.query(x, z, r));
 
 // 注入敌人 hooks
 enemies.setHooks({
   onKill: (e) => game.onKill(e),
-  onTouch: (e) => game.damagePlayer(e.touch * (0.5 + game.G.run.diff.dmgS * 0.15)),
+  getStats: () => game.G.stats,
+  onDamage: (dmg) => { game.G.run.dmgDealt += dmg; },
+  onTouch: (e) => {
+    const dmg = e.touch * (0.5 + game.G.run.diff.dmgS * 0.15);
+    game.damagePlayer(dmg);
+    // 荆棘装甲: 接触伤害按比例反弹
+    const th = game.G.stats.thorns || 0;
+    if (th > 0 && !e.dead) {
+      enemies.damage(e, dmg * th, { sparkColor: 0xffd080 });
+      fx.hitSpark(e.pos.x, e.pos.y + e.radius * 0.8, e.pos.z, 0xffd080, 0, 0);
+    }
+  },
   fireBullet: (x, y, z, vx, vz, dmg, color) => projectiles.spawnEBullet(x, y, z, vx, vz, dmg * (1 + game.G.run.diff.dmgS * 0.2), color),
   shockwave: (x, z, o) => {
     const p = game.G.player;
@@ -124,6 +127,7 @@ function onActionKey(code) {
   const st = game.G.state;
   if (code === 'KeyP' || code === 'Escape') { togglePause(); return; }
   if (code === 'KeyM') { const m = toggleMute(); ui.toastBig(m ? '静音' : '声音开启', '', 700); return; }
+  if (code === 'KeyV') { toggleView(); return; }
   if (st === 'over' || st === 'paused') { if (code === 'KeyR') restart(); return; }
   if (st === 'levelup') {
     if (code === 'Digit1') pickCard(0);
@@ -147,11 +151,21 @@ function onGamepadButton(btn) {
     else if (btn === 3) reroll();      // Y = 重抽
     return;
   }
+  if (btn === 3) { toggleView(); return; } // Y / △ = 切换视角
   if (btn === 0) { // A = 确认
     if (st === 'menu' || st === 'over' || st === 'paused') {
       if (st === 'paused') togglePause(); else restart();
     }
   }
+}
+
+// 切换视角 (战术斜视 <-> 垂直俯视)
+function toggleView(force) {
+  const st = game.G.state;
+  if (st === 'levelup') return;
+  const v = world.toggleView(force);
+  ui.setViewMode(v.index);
+  if (st === 'playing') ui.toastBig(v.name, v.sub, 900);
 }
 
 function pickCard(i) {
@@ -182,8 +196,10 @@ window.addEventListener('blur', () => {
 // 手柄提示随连接状态切换
 function refreshHints() {
   ui.updateControlHints(gp.state.connected);
-  if (game.G.state === 'levelup') ui.levelupSub(gp.state.connected);
 }
+ui.setUpgradesGetter((id) => game.G.upgrades.get(id) || 0);
+ui.setViewMode(world.getView().index);
+refreshHints();
 window.addEventListener('gamepadconnected', (e) => {
   ui.toastBig('手柄已连接', String(e.gamepad.id || 'Gamepad').slice(0, 24), 1400);
   refreshHints();
@@ -196,6 +212,8 @@ document.getElementById('btn-restart').addEventListener('click', restart);
 document.getElementById('btn-resume').addEventListener('click', () => togglePause());
 document.getElementById('btn-restart-pause').addEventListener('click', restart);
 document.getElementById('btn-pause').addEventListener('click', () => togglePause());
+const btnView = document.getElementById('btn-view');
+if (btnView) btnView.addEventListener('click', () => { resumeAudio(); toggleView(); });
 
 // ---------------- 主循环 ----------------
 let last = performance.now() / 1000;
@@ -255,4 +273,5 @@ window.__steel = {
   stats: () => game.G.stats,
   G: () => game.G,
   gamepad: () => gp.state,
+  view: (i) => toggleView(i),
 };

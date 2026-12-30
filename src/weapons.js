@@ -2,7 +2,7 @@
 // weapons.js — 11 种武器的自动索敌与发射
 // ============================================================
 import * as THREE from 'three';
-import { TAU, rand } from './util.js';
+import { TAU, rand, pointSegDist2 } from './util.js';
 import { sfx } from './audio.js';
 
 const _v = new THREE.Vector3();
@@ -17,6 +17,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     novaCd: 0,
     mineN: 0,
   };
+
+  let fr = 1; // 本帧有效射速 (含狂暴协议 +50%)
 
   function targetIn(range, filter) {
     const pos = tank.root ? tank.root.position : _v.set(0, 0, 0);
@@ -137,19 +139,25 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         const width = 1.2 * (1 + 0.2 * (L - 1)) * Math.min(1.4, s.area);
         const color = L >= 5 ? 0x66d9ff : 0x9fe8ff;
         fx.beam(state.laserSlot, from, to, width, color, 1);
-        // 持续伤害
-        const near = projectiles.query(to.x, to.z, width + 1.5);
+        // 持续伤害: 沿整条光束线段判定 (中点大范围查询 + 线段距离)
+        const midX = (pos.x + to.x) * 0.5, midZ = (pos.z + to.z) * 0.5;
+        const near = projectiles.query(midX, midZ, 11 + width + 2);
+        const nx = dx / len, nz = dz / len;
         for (const e of near) {
           if (e.dead || e.state === 'spawn') continue;
-          const d = Math.hypot(e.pos.x - to.x, e.pos.z - to.z);
-          if (d < width + e.radius) {
-            enemies.damage(e, 7 * (1 + 0.3 * (L - 1)) * s.damage * dt / 0.07, { dirX: dx, dirZ: dz });
-            if (Math.random() < dt * 8) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, color, dx / len, dz / len);
+          const seg = pointSegDist2(e.pos.x, e.pos.z, pos.x, pos.z, to.x, to.z);
+          const rr = width + e.radius;
+          if (seg.d2 < rr * rr) {
+            enemies.damage(e, 7 * (1 + 0.3 * (L - 1)) * s.damage * dt / 0.07, { dirX: nx, dirZ: nz });
+            if (Math.random() < dt * 8) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, color, nx, nz);
           }
         }
         if (Math.random() < dt * 20) fx.trail(to.x + rand(0.8, -0.8), rand(1.4, 0.5), to.z, color, 0.3, 0.3);
       } else {
-        fx.beam(state.laserSlot, tank.getMuzzleWorld(_v), _v2.set(0, 0, 0), 0.5, 0x9fe8ff, 0.4);
+        // 无目标: 炮口处只留一小团待机辉光
+        const from = tank.getMuzzleWorld(_v);
+        _v2.copy(from);
+        fx.beam(state.laserSlot, from, _v2, 0.25, 0x9fe8ff, 0.3);
       }
       if (state.laserT <= 0) { fx.beam(state.laserSlot, _v, _v, 0.1, 0, 0); }
     }
@@ -194,7 +202,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const dx = pos.x + Math.cos(a) * orbitR, dz = pos.z + Math.sin(a) * orbitR;
       state['cd_d' + i] = (state['cd_d' + i] ?? 0) - dt;
       if ((state['cd_d' + i] ?? 0) <= 0) {
-        state['cd_d' + i] = 0.5 / s.fireRate;
+        state['cd_d' + i] = 0.5 / fr;
         const t = targetIn(16);
         if (t) {
           const ddx = t.pos.x - dx, ddz = t.pos.z - dz;
@@ -219,8 +227,9 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.mine;
     state.mineN += dt;
     const cap = 5 + Math.min(6, L * 1.3);
-    const active = projectiles.bullets.filter((b) => b.active && b.kind === 'mine').length;
-    if (state.mineN >= 1.9 / s.fireRate / (L >= 3 ? 1.4 : 1) && active < cap) {
+    let active = 0;
+    for (const m of projectiles.mines) if (m.active && m.owner === 'player') active++;
+    if (state.mineN >= 1.9 / fr / (L >= 3 ? 1.4 : 1) && active < cap) {
       state.mineN = 0;
       const pos = tank.root.position;
       const back = tank.root.rotation.y;
@@ -246,7 +255,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const len = Math.hypot(dx, dz) || 1;
     state.cd.flamer = (state.cd.flamer ?? 0) - dt;
     if (state.cd.flamer > 0) return;
-    state.cd.flamer = 0.08 / s.fireRate;
+    state.cd.flamer = 0.08 / fr;
     const baseDmg = 5 * (1 + 0.3 * (L - 1)) * s.damage;
     const burnDps = 4 * (1 + 0.5 * (L - 1)) * s.damage;
     const near = projectiles.query(pos.x, pos.z, range + 1);
@@ -283,7 +292,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.tesla;
     const range = 3.4 * (1 + 0.2 * (L - 1)) * s.area;
     const pos = tank.root.position;
-    state.cd.tesla = (state.cd.tesla ?? 0) - dt * s.fireRate * (L >= 3 ? 1.4 : 1);
+    state.cd.tesla = (state.cd.tesla ?? 0) - dt * fr * (L >= 3 ? 1.4 : 1);
     if ((state.cd.tesla ?? 0) > 0) return;
     state.cd.tesla = 0.4;
     const dmg = 8 * (1 + 0.3 * (L - 1)) * s.damage;
@@ -295,7 +304,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       if (d > range + e.radius) continue;
       any = true;
       enemies.damage(e, dmg, { stun: L >= 4 ? 0.25 : 0, slow: L >= 5 ? 0.3 : 0 });
-      fx.lightning(_v.set(pos.x, 1.1, pos.z), _v.set(e.pos.x, e.pos.y + e.radius, e.pos.z), L >= 5 ? 0xc0e8ff : 0x7fd6ff, 0.12);
+      fx.lightning(_v.set(pos.x, 1.1, pos.z), _v2.set(e.pos.x, e.pos.y + e.radius, e.pos.z), L >= 5 ? 0xc0e8ff : 0x7fd6ff, 0.12);
       if (Math.random() < 0.4) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, 0x9fd8ff, 0, 0);
     }
     if (any) {
@@ -317,7 +326,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const cz = cluster.length ? cluster[0].pos.z : pos.z + rand(12, 4);
     for (let i = 0; i < shots; i++) {
       const tx = cx + rand(4, -4) + i * 1.2, tz = cz + rand(4, -4);
-      projectiles.warnLanding(tx, tz, dmg, radius, 1.0 + Math.random() * 0.3);
+      projectiles.warnLanding(tx, tz, dmg, radius, 1.0 + Math.random() * 0.3, { owner: 'player' });
     }
     fx.burst(pos.x, 1.3, pos.z, { count: 8, color: 0xffb060, size: 0.4, life: 0.4 });
     sfx.shoot();
@@ -341,34 +350,33 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   // ---------------- 每帧驱动 ----------------
   function update(G, dt) {
     const s = G.stats;
-    // 冷却推进
-    for (const k in state.cd) state.cd[k] = Math.max(0, (state.cd[k] ?? 0) - dt);
+    fr = s.fireRate * (G._frenzy || 1); // 狂暴协议: 低血量射速 +50%
 
     if (s.wep.cannon > 0) {
       state.cd.cannon = (state.cd.cannon ?? 0) - dt;
       if ((state.cd.cannon ?? 0) <= 0) {
-        state.cd.cannon = 1.15 / s.fireRate / s.cooldown;
+        state.cd.cannon = 1.15 / fr / s.cooldown;
         fireCannon(G);
       }
     }
     if (s.wep.mg > 0) {
       state.cd.mg = (state.cd.mg ?? 0) - dt;
       if ((state.cd.mg ?? 0) <= 0) {
-        state.cd.mg = 0.13 / s.fireRate / s.cooldown / (1 + 0.2 * (s.wep.mg - 1));
+        state.cd.mg = 0.13 / fr / s.cooldown / (1 + 0.2 * (s.wep.mg - 1));
         fireMG(G);
       }
     }
     if (s.wep.missile > 0) {
       state.cd.missile = (state.cd.missile ?? 0) - dt;
       if ((state.cd.missile ?? 0) <= 0) {
-        state.cd.missile = 2.2 / s.fireRate / s.cooldown;
+        state.cd.missile = 2.2 / fr / s.cooldown;
         fireMissile(G);
       }
     }
     if (s.wep.laser > 0) {
       state.cd.laser = (state.cd.laser ?? 0) - dt;
       if ((state.cd.laser ?? 0) <= 0 && state.laserT <= 0) {
-        state.cd.laser = 2.4 / s.fireRate / s.cooldown * (s.wep.laser >= 4 ? 0.75 : 1);
+        state.cd.laser = 2.4 / fr / s.cooldown * (s.wep.laser >= 4 ? 0.75 : 1);
         state.laserT = 0.55 + 0.1 * (s.wep.laser - 1);
         state.laserSlot = (state.laserSlot + 1) % 6;
       }
@@ -377,7 +385,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.chain > 0) {
       state.cd.chain = (state.cd.chain ?? 0) - dt;
       if ((state.cd.chain ?? 0) <= 0) {
-        state.cd.chain = 1.7 / s.fireRate / s.cooldown * (s.wep.chain >= 4 ? 0.7 : 1);
+        state.cd.chain = 1.7 / fr / s.cooldown * (s.wep.chain >= 4 ? 0.7 : 1);
         fireChain(G);
       }
     }
@@ -388,14 +396,14 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.mortar > 0) {
       state.cd.mortar = (state.cd.mortar ?? 0) - dt;
       if ((state.cd.mortar ?? 0) <= 0) {
-        state.cd.mortar = 3.0 / s.fireRate / s.cooldown * (s.wep.mortar >= 3 ? 0.75 : 1);
+        state.cd.mortar = 3.0 / fr / s.cooldown * (s.wep.mortar >= 3 ? 0.75 : 1);
         fireMortar(G);
       }
     }
     if (s.wep.nova > 0) {
       state.cd.nova = (state.cd.nova ?? 0) - dt;
       if ((state.cd.nova ?? 0) <= 0) {
-        state.cd.nova = 3.6 / s.fireRate / s.cooldown * (s.wep.nova >= 3 ? 0.75 : 1);
+        state.cd.nova = 3.6 / fr / s.cooldown * (s.wep.nova >= 3 ? 0.75 : 1);
         fireNova(G);
       }
     }

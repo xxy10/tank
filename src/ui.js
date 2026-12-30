@@ -29,7 +29,9 @@ export function createUI() {
     menu: $('menu'),
     levelup: $('levelup'),
     cards: $('cards'),
+    levelupKicker: $('levelup-kicker'),
     levelupTitle: $('levelup-title'),
+    levelupSub: $('levelup-sub'),
     rerollBtn: $('btn-reroll'),
     rerollCount: $('reroll-count'),
     pause: $('pause'),
@@ -39,6 +41,7 @@ export function createUI() {
     goBuffs: $('go-buffs'),
     loading: $('loading'),
     menuRecord: $('menu-record'),
+    viewBtn: $('btn-view'),
   };
 
   const WEAPON_META = {
@@ -48,9 +51,34 @@ export function createUI() {
     mortar: { icon: '🎯', name: '迫击炮' }, nova: { icon: '💫', name: '新星' },
   };
 
-  let hudCache = {};
+  const hudCache = {};
   function setText(node, text) {
+    if (!node) return;
     if (hudCache[node.id] !== text) { hudCache[node.id] = text; node.textContent = text; }
+  }
+
+  // 设备状态 & 强化层数查询 (由 main / game 注入)
+  let gpConnected = false;
+  let ownedGetter = null;
+
+  function levelupSubText() {
+    return gpConnected
+      ? '三选一 · 点击卡片或按 手柄 A / B / X · Y 重抽'
+      : '三选一 · 点击卡片或按 1 / 2 / 3 · Q 重抽';
+  }
+
+  function buffChips(upgrades) {
+    return upgrades.map(([id, n]) => {
+      const def = UPGRADE_MAP.get(id);
+      if (!def) return '';
+      return `<div class="pb ${def.rarity}"><span class="pi">${def.icon}</span><span class="pn">${def.name}</span><span class="pc">×${n}</span></div>`;
+    }).join('') || '<div style="color:#8fa0c0;font-size:12px">暂无强化</div>';
+  }
+
+  function cardTagline(def) {
+    if (def.kind === 'weapon') return '武器强化';
+    if (def.kind === 'stat') return '属性强化';
+    return '特殊模块';
   }
 
   const ui = {
@@ -58,7 +86,7 @@ export function createUI() {
 
     showOnly(name) {
       for (const k of ['menu', 'levelup', 'pause', 'gameover']) {
-        el[k].classList.toggle('hidden', k !== name && name !== 'hud-only');
+        el[k].classList.toggle('hidden', k !== name);
       }
       if (name === 'hud-only') {
         for (const k of ['menu', 'levelup', 'pause', 'gameover']) el[k].classList.add('hidden');
@@ -75,6 +103,7 @@ export function createUI() {
 
     updateHUD(run, stats) {
       const R = run.run;
+      const P = run.player;
       setText(el.timer, fmtTime(R.time));
       setText(el.waveLabel, `威胁等级 ${R.waveLabel}`);
       setText(el.kills, fmt(R.kills));
@@ -87,15 +116,17 @@ export function createUI() {
       el.xpFill.style.width = (Math.min(1, xpFrac) * 100).toFixed(1) + '%';
       setText(el.xpText, `${Math.floor(R.xp)} / ${R.xpNeed}`);
 
-      const hpFrac = stats.hp / stats.maxHp;
-      el.hpFill.style.width = (Math.max(0, hpFrac) * 100).toFixed(1) + '%';
-      setText(el.hpText, `${Math.ceil(stats.hp)} / ${stats.maxHp}`);
-      const shFrac = stats.shieldMax > 0 ? stats.shield / stats.shieldMax : 0;
+      // 生命/护盾读取玩家实时数值
+      const hp = P.hp, maxHp = stats.maxHp;
+      const hpFrac = hp / maxHp;
+      el.hpFill.style.width = (Math.max(0, Math.min(1, hpFrac)) * 100).toFixed(1) + '%';
+      setText(el.hpText, `${Math.ceil(Math.max(0, hp))} / ${maxHp}`);
+      const shFrac = stats.shieldMax > 0 ? P.shield / stats.shieldMax : 0;
       el.shieldFill.style.width = (Math.max(0, Math.min(1, shFrac)) * 100).toFixed(1) + '%';
-      el.hud.classList.toggle('low-hp', stats.hp / stats.maxHp < 0.25);
+      el.hud.classList.toggle('low-hp', hpFrac < 0.25);
 
-      // Boss 血条
-      const boss = run.enemies.boss;
+      // Boss 血条 (bossActive 为实时引用)
+      const boss = run.enemies.bossActive ? run.enemies.bossActive() : null;
       if (boss) {
         el.bossBar.classList.remove('hidden');
         setText(el.bossName, `${boss.def.name} · ${boss.def.sub}`);
@@ -114,7 +145,7 @@ export function createUI() {
         ui._wSig = sigKey;
         el.weaponsRow.innerHTML = sig.map((s) => {
           const [w, lv] = s.split(':');
-          const meta = WEAPON_META[w];
+          const meta = WEAPON_META[w] || { icon: '❔', name: w };
           return `<div class="wchip ${lv > 1 ? 'unlocked' : ''}"><span class="ico">${meta.icon}</span>${meta.name}<span class="lvl">+${lv}</span></div>`;
         }).join('');
       }
@@ -129,29 +160,34 @@ export function createUI() {
           const n = run.upgrades.get(id);
           return `<div class="buff-ico ${def.rarity}" title="${def.name} ×${n}">${def.icon}<span class="n">${n}</span></div>`;
         }).join('');
-        setText(el.buffCount, String(owned.reduce((a, id) => a + run.upgrades.get(id), 0)));
+        let total = 0;
+        for (const id of owned) total += run.upgrades.get(id) || 0;
+        setText(el.buffCount, String(total));
       }
     },
 
-    /** 升级选牌 */
-    showLevelUp(cards, rerolls, pending, onPick, onReroll) {
+    /** 升级选牌 (opts: { title, kicker, sub } 用于宝箱等特殊三选一) */
+    showLevelUp(cards, rerolls, pending, onPick, onReroll, opts = {}) {
       el.levelup.classList.remove('hidden');
-      levelupSub(lastGamepad);
-      setText(el.levelupTitle, pending > 1 ? `升级！(还有 ${pending - 1} 级)` : '升级！');
+      if (el.levelupKicker) el.levelupKicker.textContent = opts.kicker || 'LEVEL UP';
+      setText(el.levelupTitle, opts.title || (pending > 1 ? `升级！(还有 ${pending - 1} 级)` : '升级！选择一项强化'));
+      if (el.levelupSub) el.levelupSub.textContent = opts.sub || levelupSubText();
       el.cards.innerHTML = '';
-      cards.forEach((card, i) => {
-        const def = card;
+      cards.forEach((def, i) => {
         const div = document.createElement('div');
         div.className = `card ${def.rarity}`;
-        const ownedN = run0_upgrades_get(def);
+        const ownedN = ownedGetter ? ownedGetter(def.id) || 0 : 0;
+        const stackTxt = ownedN > 0
+          ? `已有 <b>${ownedN}</b> 层`
+          : (def.kind === 'weapon' ? '武器解锁' : '可叠加');
         div.innerHTML = `
           <div class="key">${i + 1}</div>
           <div class="rar">${RARITY[def.rarity].name}</div>
           <div class="icon">${def.icon}</div>
           <div class="name">${def.name}</div>
           <div class="desc">${def.desc}</div>
-          <div class="stacks">${ownedN > 0 ? `已有 <b>${ownedN}</b> 层` : (def.kind === 'weapon' ? '武器解锁' : '可叠加')}</div>
-          <div class="tagline">${def.kind === 'weapon' ? '武器强化' : def.kind === 'stat' ? '属性强化' : '传说模块'}</div>`;
+          <div class="stacks">${stackTxt}</div>
+          <div class="tagline">${cardTagline(def)}</div>`;
         div.addEventListener('click', () => onPick(i));
         el.cards.appendChild(div);
       });
@@ -161,73 +197,78 @@ export function createUI() {
     },
 
     hideLevelUp() { el.levelup.classList.add('hidden'); },
-
     hidePause() { el.pause.classList.add('hidden'); },
 
     showPause(upgrades) {
       el.pause.classList.remove('hidden');
-      el.pauseBuffs.innerHTML = upgrades.map(([id, n]) => {
-        const def = UPGRADE_MAP.get(id);
-        if (!def) return '';
-        return `<div class="pb ${def.rarity}"><span class="pi">${def.icon}</span><span class="pn">${def.name}</span><span class="pc">×${n}</span></div>`;
-      }).join('') || '<div style="color:#8fa0c0;font-size:12px">暂无强化</div>';
+      el.pauseBuffs.innerHTML = buffChips(upgrades);
     },
 
     showGameover(stats) {
       el.gameover.classList.remove('hidden');
       const R = stats.run;
+      const isRecord = R.time > 0 && R.time >= R.best - 0.01;
       el.goStats.innerHTML = [
         ['存活时间', fmtTime(R.time)],
         ['击杀', fmt(R.kills)],
         ['等级', R.level],
         ['造成伤害', fmt(R.dmgDealt)],
-        ['最高纪录', fmtTime(R.best)],
+        [isRecord ? '最高纪录 · 新纪录!' : '最高纪录', fmtTime(R.best)],
       ].map(([k, v]) => `<div class="go-stat"><b>${v}</b><span>${k}</span></div>`).join('');
-      el.goBuffs.innerHTML = stats.upgrades.map(([id, n]) => {
-        const def = UPGRADE_MAP.get(id);
-        if (!def) return '';
-        return `<div class="pb ${def.rarity}"><span class="pi">${def.icon}</span><span class="pn">${def.name}</span><span class="pc">×${n}</span></div>`;
-      }).join('') || '<div style="color:#8fa0c0;font-size:12px">暂无强化</div>';
+      el.goBuffs.innerHTML = buffChips(stats.upgrades);
     },
 
     hideGameover() { el.gameover.classList.add('hidden'); },
-    showMenu() { el.menu.classList.remove('hidden'); },
+
+    showMenu(best) {
+      el.menu.classList.remove('hidden');
+      if (el.menuRecord) {
+        if (typeof best === 'number' && best > 0) {
+          el.menuRecord.innerHTML = `最高存活纪录 <b>${fmtTime(best)}</b>`;
+        } else if (el.menuRecord.dataset.filled !== '1') {
+          el.menuRecord.innerHTML = '还没有作战纪录 — 成为第一个幸存者';
+        }
+        el.menuRecord.dataset.filled = '1';
+      }
+    },
     hideMenu() { el.menu.classList.add('hidden'); },
     hideLoading() { el.loading.classList.add('hidden'); },
 
     /** 按键提示随设备切换 (键盘/手柄) */
     updateControlHints(connected) {
+      // 设备状态未变化时不重复重写 DOM
+      if (ui._gpConn === !!connected) return;
+      ui._gpConn = !!connected;
+      gpConnected = !!connected;
       const tip = document.getElementById('tip-bar');
       if (tip) tip.textContent = connected
-        ? '左摇杆 移动 · 主炮自动索敌开火 · ✕ 暂停 · ☰ 静音'
-        : 'WASD / 方向键 移动 · 主炮自动索敌开火 · P 暂停 · M 静音';
+        ? '左摇杆 移动 · 主炮自动索敌开火 · Y 切换视角 · ✕ 暂停 · ☰ 静音'
+        : 'WASD / 方向键 移动 · 主炮自动索敌开火 · V 切换视角 · P 暂停 · M 静音';
       const mc = document.querySelector('.menu-controls');
       if (mc) mc.innerHTML = connected
-        ? '<div><kbd>左摇杆</kbd> 移动坦克</div><div><kbd>A</kbd><kbd>B</kbd><kbd>X</kbd> 升级选牌 &nbsp;·&nbsp; <kbd>✕</kbd> 暂停 &nbsp;·&nbsp; <kbd>☰</kbd> 静音</div>'
-        : '<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> &nbsp;选择升级强化</div><div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>';
+        ? '<div><kbd>左摇杆</kbd> 移动坦克 &nbsp;·&nbsp; <kbd>Y</kbd> 切换视角</div><div><kbd>A</kbd><kbd>B</kbd><kbd>X</kbd> 升级选牌 &nbsp;·&nbsp; <kbd>✕</kbd> 暂停 &nbsp;·&nbsp; <kbd>☰</kbd> 静音</div>'
+        : '<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> &nbsp;选择升级强化 &nbsp;·&nbsp; <kbd>Q</kbd> 重抽</div><div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>';
+      if (el.levelup && !el.levelup.classList.contains('hidden')) ui.levelupSub(connected);
     },
 
     /** 升级面板副标题适配设备 */
     levelupSub(connected) {
-      const sub = document.getElementById('levelup-sub');
-      if (sub) sub.textContent = connected
-        ? '三选一 · 点击卡片或按 手柄 A / B / X'
-        : '三选一 · 点击卡片或按 1 / 2 / 3';
+      if (connected !== undefined) gpConnected = !!connected;
+      if (el.levelupSub) el.levelupSub.textContent = levelupSubText();
     },
-  };
 
-  // 内部: 取已有层数 (闭包引用 game 的 upgrades map)
-  let lastGamepad = false;
-  const levelupSub = (gp) => { if (gp !== undefined) lastGamepad = gp; ui_sub(gp); };
-  function ui_sub(gp) { if (gp === undefined) gp = lastGamepad;
-    const sub = document.getElementById('levelup-sub');
-    if (sub) sub.textContent = gp
-      ? '三选一 · 点击卡片或按 手柄 A / B / X'
-      : '三选一 · 点击卡片或按 1 / 2 / 3';
-  }
-  let _upgradesGetter = null;
-  function run0_upgrades_get(def) { return _upgradesGetter ? _upgradesGetter(def.id) || 0 : 0; }
-  ui.setUpgradesGetter = (fn) => { _upgradesGetter = fn; };
+    /** HUD 视角按钮状态 */
+    setViewMode(index) {
+      if (!el.viewBtn) return;
+      const top = index === 1;
+      el.viewBtn.classList.toggle('active', top);
+      el.viewBtn.textContent = top ? '▣' : '◈';
+      el.viewBtn.title = top ? '当前: 俯视角 — 点击切换 (V / 手柄 Y)' : '当前: 战术视角 — 点击切换 (V / 手柄 Y)';
+    },
+
+    /** 注入当前强化层数查询 (升级卡显示"已有 N 层") */
+    setUpgradesGetter(fn) { ownedGetter = fn; },
+  };
 
   return ui;
 }

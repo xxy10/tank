@@ -2,11 +2,20 @@
 // pickups.js — 碎片 / 宝箱 / 特殊掉落 / 磁吸取
 // ============================================================
 import * as THREE from 'three';
-import { TAU, rand, dist2 } from './util.js';
-import { sfx } from './audio.js';
+import { TAU, rand } from './util.js';
 
 const fragGeo = new THREE.OctahedronGeometry(0.22, 0);
 const CORE_COLORS = { 1: 0x49c8ff, 5: 0x5dff9a, 25: 0xffd166, 60: 0xb47bff, 300: 0xff4a4a };
+const FRAG_MATS = new Map();
+function fragMat(value) {
+  const col = CORE_COLORS[value] || 0x49c8ff;
+  let mat = FRAG_MATS.get(col);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 });
+    FRAG_MATS.set(col, mat);
+  }
+  return mat;
+}
 
 export function createPickups(world, fx) {
   const scene = world.scene;
@@ -14,8 +23,7 @@ export function createPickups(world, fx) {
   const pickups = [];
   const MAX_P = 380;
   for (let i = 0; i < MAX_P; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x49c8ff, transparent: true, opacity: 0.95 });
-    const m = new THREE.Mesh(fragGeo, mat);
+    const m = new THREE.Mesh(fragGeo, fragMat(1));
     m.visible = false;
     scene.add(m);
     pickups.push({
@@ -44,7 +52,7 @@ export function createPickups(world, fx) {
     p.x = x + rand(0.6, -0.6); p.z = z + rand(0.6, -0.6);
     p.value = value; p.kind = 'frag';
     p.phase = rand(TAU); p.age = 0;
-    if (p.mesh.material.color) p.mesh.material.color.set(CORE_COLORS[value] || 0x49c8ff);
+    p.mesh.material = fragMat(value);
     p.mesh.visible = true;
     p.mesh.scale.setScalar(0.8 + Math.min(1.2, value / 60));
   }
@@ -78,8 +86,6 @@ export function createPickups(world, fx) {
   }
 
   function update(dt, playerPos, pickupRadius, onFrag, onSpecial) {
-    const pr2 = pickupRadius * pickupRadius;
-
     // 碎片
     for (const p of pickups) {
       if (!p.active) continue;
@@ -118,8 +124,8 @@ export function createPickups(world, fx) {
       const d = Math.hypot(dx, dz) || 0.001;
       if (d < pickupRadius) {
         const pull = 12;
-      p.x += (dx / d) * pull * dt;
-      p.z += (dz / d) * pull * dt;
+        p.x += (dx / d) * pull * dt;
+        p.z += (dz / d) * pull * dt;
       }
       p.mesh.position.set(p.x, 0.6 + Math.sin(p.phase) * 0.15, p.z);
       p.mesh.rotation.y += dt * 1.8;

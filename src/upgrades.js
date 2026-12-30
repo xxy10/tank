@@ -246,7 +246,8 @@ export function recomputeStats(owned) {
 export const UPGRADE_MAP = new Map(UPGRADE_DEFS.map((u) => [u.id, u]));
 
 // ---------------- 抽卡 ----------------
-export function drawThree(owned, run, luckyGuaranteeWeapon) {
+export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
+  const chest = !!opts.chest; // 宝箱模式: 必出稀有以上, 不受 90 秒传说门槛限制
   const avail = [];
   for (const def of UPGRADE_DEFS) {
     if (def.kind === 'weapon') {
@@ -270,6 +271,12 @@ export function drawThree(owned, run, luckyGuaranteeWeapon) {
     if (d.rarity === 'r3') w *= 1 + 0.35 * luck;
     if (d.rarity === 'r4') w *= 1 + 0.5 * luck;
     if (d.rarity === 'r4' && now < 90) w = 0;
+    if (chest) {
+      if (d.rarity === 'r1') w = 0;
+      else if (d.rarity === 'r2') w = 40;
+      else if (d.rarity === 'r3') w = 55;
+      else w = 28 * (1 + 0.4 * luck);
+    }
     return { d, w };
   }).filter((x) => x.w > 0);
 
@@ -292,13 +299,11 @@ export function drawThree(owned, run, luckyGuaranteeWeapon) {
       }
     }
   }
-  // 不够 3 张用普通属性卡补足
-  while (picked.length < 3 && avail.length > picked.length) {
-    for (const d of avail) {
-      if (!picked.includes(d)) { picked.push(d); break; }
-    }
-    if (picked.length >= 3) break;
-    break;
+  // 不够 3 张时从可用池补足 (仅牌池接近枯竭时才会触发)
+  while (picked.length < 3) {
+    const next = avail.find((d) => !picked.includes(d));
+    if (!next) break;
+    picked.push(next);
   }
   return picked;
 }

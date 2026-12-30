@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { ENEMY_DEFS, difficultyAt } from './enemyDefs.js';
 import { buildEnemyMesh } from './enemyMeshes.js';
-import { rand, randInt, TAU, dist2 } from './util.js';
+import { rand, randInt, TAU, dist2, SpatialHash } from './util.js';
 
 export function createEnemySystem(world, fx, hooks) {
   let hooksRef = hooks;
@@ -69,21 +69,36 @@ export function createEnemySystem(world, fx, hooks) {
     if (e.dead) return false;
     let dmg = amount;
     if (e.def.armor) dmg *= 1 - e.def.armor;
+    let absorbed = 0;
     if (e.shieldHp > 0) {
-      const absorbed = Math.min(e.shieldHp, dmg);
+      absorbed = Math.min(e.shieldHp, dmg);
       e.shieldHp -= absorbed;
       dmg -= absorbed;
     }
+    const st = hooksRef && hooksRef.getStats ? hooksRef.getStats() : null;
+    // 词条: 所有伤害附带燃烧 / 减速
+    if (st && !opts.noStatus) {
+      if (st.burnOnHit) { e.burnT = 3; e.burnDps = Math.max(e.burnDps || 0, st.burnOnHit); }
+      if (st.slowOnHit) { e.slowT = 1.2; e.slowF = Math.max(e.slowF || 0, st.slowOnHit); }
+    }
+    const before = e.hp;
     e.hp -= dmg;
+    const dealt = Math.min(before, Math.max(0, dmg)) + absorbed;
+    if (hooksRef && hooksRef.onDamage && dealt > 0) hooksRef.onDamage(dealt);
     if (e.mesh && opts.spark !== false) {
       e.mesh.scale.multiplyScalar(1.07);
       fx.hitSpark(e.pos.x, e.pos.y + e.radius * 0.8, e.pos.z, opts.sparkColor || 0xffd080, opts.dirX || 0, opts.dirZ || 0);
-      fx.dmgText(e.pos.x, e.pos.y + e.radius * 1.4, e.pos.z, Math.round(dmg), opts.crit ? 'crit' : '');
+      fx.dmgText(e.pos.x, e.pos.y + e.radius * 1.4, e.pos.z, Math.round(dmg + absorbed), opts.crit ? 'crit' : '');
     }
-    if (opts.slow) { e.slowT = 1.2; e.slowF = opts.slow; }
-    if (opts.burn) { e.burnT = 3; e.burnDps = opts.burn; }
+    if (opts.slow) { e.slowT = 1.2; e.slowF = Math.max(e.slowF || 0, opts.slow); }
+    if (opts.burn) { e.burnT = 3; e.burnDps = Math.max(e.burnDps || 0, opts.burn); }
     if (opts.stun) e.stunT = Math.max(e.stunT, opts.stun);
     if (opts.knock && !e.isBoss) { e.knockX += opts.knockX || 0; e.knockZ += opts.knockZ || 0; }
+    // 处决协议: 生命低于 18% 的非 Boss 直接处决
+    if (e.hp > 0 && st && st.execute && !e.isBoss && e.hp < e.maxHp * 0.18) {
+      e.hp = 0;
+      fx.ring(e.pos.x, e.pos.z, { r0: 0.3, r1: 1.8, dur: 0.3, color: 0xff4a4a, opacity: 0.9 });
+    }
     if (e.hp <= 0) { kill(e, opts); return true; }
     return false;
   }
@@ -101,7 +116,7 @@ export function createEnemySystem(world, fx, hooks) {
       radius: e.radius * 1.6,
       color: e.def.type === 'mech' ? 0xff7a2a : 0x7dff3a,
     });
-    if (e.isBoss && fx.bigExplosion) fx.bigExplosion();
+    if (e.isBoss && fx.bigExplosion) fx.bigExplosion(pos.x, pos.z);
     if (!opts.noSplit && e.def.splits && !e.isBoss) {
       for (let i = 0; i < e.def.splitN; i++) {
         const a = rand(TAU);
@@ -117,17 +132,50 @@ export function createEnemySystem(world, fx, hooks) {
   }
 
   // ---------------- 查询 ----------------
+  // 空间哈希 (每帧在 update 末尾重建): 半径查询从 O(n) 全表扫描降为邻近格子
+  const hash = new SpatialHash(4);
+  const bigList = []; // 大体积敌人 (Boss/巨像) 单独线性保留, 避免跨格漏检
+  let hashValid = false;
+  function rebuildHash() {
+    hash.clear();
+    bigList.length = 0;
+    for (const e of list) {
+      if (e.dead || e.state === 'spawn') continue;
+      if (e.radius > 2.4 || e.isBoss) bigList.push(e);
+      else hash.insert(e);
+    }
+    hashValid = true;
+  }
+  function query(x, z, r) {
+    if (!hashValid) rebuildHash();
+    const out = hash.query(x, z, r);
+    for (const e of bigList) {
+      if (!e.dead && e.state !== 'spawn') out.push(e);
+    }
+    return out;
+  }
+
+  // top-n 最近 (插入排序维护, 不做整表排序/额外对象分配)
+  const nearE = [], nearD = [];
   function nearest(n, pos, filter) {
-    const arr = [];
+    let cnt = 0;
     for (const e of list) {
       if (e.dead || e.state === 'spawn') continue;
       if (filter && !filter(e)) continue;
       const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
-      arr.push({ e, d2: dx * dx + dz * dz });
+      const d2 = dx * dx + dz * dz;
+      if (cnt < n) {
+        let i = cnt;
+        while (i > 0 && nearD[i - 1] > d2) { nearD[i] = nearD[i - 1]; nearE[i] = nearE[i - 1]; i--; }
+        nearD[i] = d2; nearE[i] = e; cnt++;
+      } else if (d2 < nearD[n - 1]) {
+        let i = n - 1;
+        while (i > 0 && nearD[i - 1] > d2) { nearD[i] = nearD[i - 1]; nearE[i] = nearE[i - 1]; i--; }
+        nearD[i] = d2; nearE[i] = e;
+      }
     }
-    arr.sort((a, b) => a.d2 - b.d2);
     const out = [];
-    for (let i = 0; i < Math.min(n, arr.length); i++) out.push(arr[i].e);
+    for (let i = 0; i < cnt; i++) out.push(nearE[i]);
     return out;
   }
 
@@ -257,7 +305,7 @@ export function createEnemySystem(world, fx, hooks) {
       e.stunT = Math.max(0, e.stunT - dt);
       e.touchCd = Math.max(0, e.touchCd - dt);
       if (e.burnT > 0) {
-          damage(e, e.burnDps * dt * (e.isBoss ? 0.15 : 1), { spark: false });
+          damage(e, e.burnDps * dt * (e.isBoss ? 0.15 : 1), { spark: false, noStatus: true });
           if (e.dead) continue;
       }
       if (Math.random() < dt * 10 && e.burnT > 0) {
@@ -485,6 +533,7 @@ export function createEnemySystem(world, fx, hooks) {
     }
 
     separation(dt);
+    rebuildHash();
   }
 
   // ---------------- 分离 ----------------
@@ -525,7 +574,7 @@ export function createEnemySystem(world, fx, hooks) {
 
   return {
     list,
-    boss,
+    get boss() { return boss; }, // 实时引用 (不能用快照)
     spawn: spawnEnemy,
     setHooks: (h) => { hooksRef = h; },
     spawnBoss,
@@ -534,6 +583,7 @@ export function createEnemySystem(world, fx, hooks) {
     kill,
     update,
     nearest,
+    query,
     aliveCount,
     bossActive: () => boss,
     clearAll() {
@@ -543,6 +593,9 @@ export function createEnemySystem(world, fx, hooks) {
       }
       list.length = 0;
       boss = null;
+      hash.clear();
+      bigList.length = 0;
+      hashValid = false;
     },
     setBossHealth(e, hp) { e.hp = hp; e.maxHp = hp; },
   };

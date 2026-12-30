@@ -7,7 +7,14 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { clamp, damp, rand } from './util.js';
+import { clamp, damp, lerp, rand } from './util.js';
+
+// -------------------- 视角预设 --------------------
+// 所有视角共用同一跟随逻辑, 只混合相机偏移/注视点/FOV
+const VIEWS = [
+  { id: 'tactical', name: '战术视角', sub: 'TACTICAL VIEW', posY: 21, posZ: 15.5, lookY: 0.9, lookZ: -2.2, fov: 50 },
+  { id: 'top', name: '俯视角', sub: 'TOP-DOWN VIEW', posY: 38, posZ: 1.2, lookY: 0, lookZ: 0, fov: 48 },
+];
 
 // -------------------- 地面着色器 --------------------
 const GROUND_VERT = /* glsl */`
@@ -83,10 +90,19 @@ const FinalFXShader = {
     uniform float uTime, uLowHp, uFlash, uRed;
     varying vec2 vUv;
     void main() {
-      vec4 col = texture2D(tDiffuse, vUv);
       vec2 c = vUv - 0.5;
       float r2 = dot(c, c);
       float edge = smoothstep(0.05, 0.55, r2 * 1.9);
+      // 轻微径向色散 (屏幕边缘更明显)
+      float ca = 0.0022 * edge;
+      vec2 off = c * ca;
+      vec4 col;
+      col.r = texture2D(tDiffuse, vUv + off).r;
+      col.g = texture2D(tDiffuse, vUv).g;
+      col.b = texture2D(tDiffuse, vUv - off).b;
+      col.a = 1.0;
+      // 暗角, 把视线聚拢到画面中心
+      col.rgb *= mix(1.0, 0.74, smoothstep(0.10, 0.78, r2 * 1.9));
       col.rgb += vec3(0.85, 0.05, 0.03) * uRed * edge * 1.6;
       col.rgb += vec3(0.55, 0.05, 0.03) * uLowHp * edge * (0.5 + 0.5 * sin(uTime * 5.5));
       col.rgb += vec3(1.0, 0.94, 0.8) * uFlash * 0.45;
@@ -239,7 +255,14 @@ export function createWorld(canvas) {
   const camState = {
     target: new THREE.Vector3(),
     shake: 0, shakeTime: 0, fovKick: 0, ready: false,
+    view: 0,     // 目标视角索引
+    blend: 0,    // 当前混合值 (0=战术斜视, 1=垂直俯视)
   };
+  // 记忆上次选择的视角
+  try {
+    const saved = parseInt(localStorage.getItem('steelstorm_view') || '0', 10);
+    if (saved >= 0 && saved < VIEWS.length && saved !== 0) { camState.view = saved; camState.blend = saved; }
+  } catch (e) { /* ignore */ }
   const fx = { flash: 0, red: 0, lowHp: 0 };
 
   function resize() {
@@ -259,15 +282,37 @@ export function createWorld(canvas) {
     flash(amount) { fx.flash = Math.min(1, fx.flash + amount); },
     redFlash(amount) { fx.red = Math.min(1, fx.red + amount); },
     setLowHp(v) { fx.lowHp = v; },
-    setCA(v) { /* 简化链无独立色差通道 */ },
+
+    /** 切换视角: 不传参数则在预设间轮换; 返回新视角信息 */
+    toggleView(force) {
+      const n = VIEWS.length;
+      const next = (typeof force === 'number') ? ((Math.round(force) % n) + n) % n : (camState.view + 1) % n;
+      camState.view = next;
+      try { localStorage.setItem('steelstorm_view', String(next)); } catch (e) { /* ignore */ }
+      return { index: next, ...VIEWS[next] };
+    },
+    getView() { return { index: camState.view, ...VIEWS[camState.view] }; },
 
     updateCamera(target, dt, opts = {}) {
       if (!camState.ready) { camState.target.copy(target); camState.ready = true; }
       const k = 1 - Math.exp(-6.5 * dt);
       camState.target.x += (target.x - camState.target.x) * k;
       camState.target.z += (target.z - camState.target.z) * k;
-      const tx = camState.target.x + (opts.leadX || 0);
-      const tz = camState.target.z + (opts.leadZ || 0);
+
+      // 视角平滑混合 (战术斜视 <-> 俯视)
+      camState.blend = damp(camState.blend, camState.view, 5.5, dt);
+      const b = clamp(camState.blend, 0, 1);
+      const A = VIEWS[0], B = VIEWS[1];
+      const posY = lerp(A.posY, B.posY, b);
+      const posZ = lerp(A.posZ, B.posZ, b);
+      const lookY = lerp(A.lookY, B.lookY, b);
+      const lookZ = lerp(A.lookZ, B.lookZ, b);
+      const baseFov = lerp(A.fov, B.fov, b);
+
+      // 俯视角下减少镜头前瞻偏移
+      const leadS = 1 - 0.6 * b;
+      const tx = camState.target.x + (opts.leadX || 0) * leadS;
+      const tz = camState.target.z + (opts.leadZ || 0) * leadS;
 
       camState.shakeTime += dt;
       let sx = 0, sy = 0, sz = 0;
@@ -281,11 +326,11 @@ export function createWorld(canvas) {
       }
 
       camState.fovKick = damp(camState.fovKick, 0, 6, dt);
-      const fov = 50 + camState.fovKick;
+      const fov = baseFov + camState.fovKick;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
 
-      camera.position.set(tx + sx, 21 + sy, tz + 15.5 + sz);
-      camera.lookAt(tx + sx * 0.5, 0.9, tz - 2.2 + sz * 0.5);
+      camera.position.set(tx + sx, posY + sy, tz + posZ + sz);
+      camera.lookAt(tx + sx * 0.5, lookY, tz + lookZ + sz * 0.5);
 
       sun.position.set(tx + 14, 26, tz + 10);
       sun.target.position.set(tx, 0, tz - 2);
@@ -299,7 +344,6 @@ export function createWorld(canvas) {
       groundMat.uniforms.uPlayer.value.copy(playerPos);
       ground.position.x = playerPos.x;
       ground.position.z = playerPos.z;
-      fill.position.set(playerPos.x, 5.5, playerPos.z + 7);
 
       for (const p of props) {
         const dx = p.group.position.x - playerPos.x, dz = p.group.position.z - playerPos.z;
