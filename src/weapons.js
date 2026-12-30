@@ -457,8 +457,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const dmg = 18 * (1 + 0.35 * (L - 1)) * (1 + 0.18 * A) * s.damage;
     const pos = tank.root.position;
     projectiles.explodeDamage(pos.x, pos.z, radius, dmg, { knock: true });
-    fx.ring(pos.x, pos.z, { r0: 1.5, r1: radius, dur: 0.5, color: paint.nova, opacity: 1 });
-    fx.ring(pos.x, pos.z, { r0: 0.8, r1: radius * 0.6, dur: 0.35, color: 0xffffff, opacity: 0.6 });
+    fx.ring(pos.x, pos.z, { r0: 1.5, r1: radius, dur: 0.5, color: paint.nova, opacity: 0.68 });
+    fx.ring(pos.x, pos.z, { r0: 0.8, r1: radius * 0.6, dur: 0.35, color: 0xffffff, opacity: 0.38 });
     fx.explode(pos.x, pos.z, { radius: radius * 0.7, color: paint.nova });
     world.fovKick(1.2);
     sfx.explosion(1.2);

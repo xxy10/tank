@@ -49,7 +49,7 @@ enemies.setHooks({
     const p = game.G.player;
     const d = Math.hypot(p.pos.x - x, p.pos.z - z);
     if (d < (o.radius || 4) + 1.1) game.damagePlayer(o.dmg * (1 + game.G.run.diff.dmgS * 0.2));
-    fx.ring(x, z, { r0: 0.8, r1: (o.radius || 4) * 1.4, dur: 0.45, color: 0xff5a3a, opacity: 0.9 });
+    fx.ring(x, z, { r0: 0.8, r1: (o.radius || 4) * 1.4, dur: 0.45, color: 0xff5a3a, opacity: 0.68 });
     fx.explode(x, z, { radius: (o.radius || 4) * 0.8, color: 0xff5a2a, shake: 0.3 });
     sfx.explosion(1);
   },

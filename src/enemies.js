@@ -223,7 +223,7 @@ export function createEnemySystem(world, fx, hooks) {
 
     if (step.kind === 'slam') {
       hooksRef.shockwave(ex, ez, { radius: 6.5, dmg: 16 });
-      fx.ring(ex, ez, { r0: 1, r1: 6.5, dur: 0.5, color: colA, opacity: 1 });
+      fx.ring(ex, ez, { r0: 1, r1: 6.5, dur: 0.5, color: colA, opacity: 0.68 });
       fx.explode(ex, ez, { radius: 4, color: colA, shake: 0.4 });
     } else if (step.kind === 'missile') {
       for (let k = 0; k < step.n; k++) {

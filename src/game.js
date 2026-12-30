@@ -205,7 +205,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     world.setLowHp(0);
     setState('playing');
     sfx.select();
-    G.fx.levelUpBurst(0, 0);
   }
 
   // ---------------- 玩家受伤 ----------------
@@ -239,7 +238,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
         if (s.revive > 0 && !G._revived) {
           G._revived = true;
           p.hp = s.maxHp * 0.5;
-          G.fx.levelUpBurst(p.pos.x, p.pos.z);
           ui.toastBig('不死协议激活', 'REVIVE PROTOCOL');
           sfx.levelup();
         } else {
@@ -252,7 +250,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
 
   function fireNovaPlayer(radius, dmg, color) {
     G.projectiles.explodeDamage(G.player.pos.x, G.player.pos.z, radius, dmg, {});
-    G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: radius, dur: 0.45, color, opacity: 1 });
+    G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: radius, dur: 0.45, color, opacity: 0.68 });
     G.fx.explode(G.player.pos.x, G.player.pos.z, { radius: radius * 0.7, color });
     sfx.explosion(1.2);
   }
@@ -298,7 +296,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       // 下一只 Boss 在 120 秒后 (按当前时间推进, 不是绝对时间)
       G.run.bossTimer = G.run.time + 120;
       G.run.bossIndex++;
-      world.flash(0.35);
       if (sfx.bigExplosion) sfx.bigExplosion();
       ui.toastBig('BOSS 已被击毁', `${e.def.name} DOWN`);
     }
@@ -317,9 +314,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   }
 
   // ---------------- 升级 ----------------
+  // 选完强化后不再在坦克周围播放升级光环/闪光特效 (只保留音效与选牌界面)
   function onLevelUp() {
-    G.fx.levelUpBurst(G.player.pos.x, G.player.pos.z);
-    world.flash(0.3);
     sfx.levelup();
   }
 
@@ -329,12 +325,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (!ascDef) return null;
     for (const bid of ascDef.baseIds) G.upgrades.delete(bid);
     G.upgrades.set(ascDef.id, 1);
-    const p = G.player.pos;
-    G.fx.levelUpBurst(p.x, p.z);
-    G.fx.ring(p.x, p.z, { r0: 1, r1: 7, dur: 0.6, color: 0xffd166, opacity: 1 });
-    G.fx.ring(p.x, p.z, { r0: 0.5, r1: 3.5, dur: 0.4, color: 0xffffff, opacity: 0.8 });
-    world.flash(0.45);
-    world.shake(0.35);
     sfx.bigExplosion ? sfx.bigExplosion() : sfx.levelup();
     ui.toastBig(`升华：${ascDef.name}`, `ASCENDED · Lv.1/${ascDef.maxLv}`);
     return ascDef;
@@ -440,8 +430,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
         G.enemies.damage(e, e.maxHp * 0.3, {});
       }
       for (const b of G.projectiles.ebullets) { b.active = false; b.mesh.visible = false; }
-      G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: 40, dur: 0.7, color: 0xffd166, opacity: 1 });
-      world.flash(0.8);
+      G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 1, r1: 40, dur: 0.7, color: 0xffd166, opacity: 0.55 });
+      world.flash(0.35);
       sfx.explosion(1.5);
       ui.toastBig('核弹清洗', 'NUKE SWEEP');
     } else if (kind === 'chest') {
@@ -657,7 +647,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     cx /= list.length; cz /= list.length;
     const bh = { x: cx, z: cz, t: 0, dur: 5, r: 8 };
     blackholes.push(bh);
-    G.fx.ring(cx, cz, { r0: 0.5, r1: 9, dur: 0.6, color: 0x9d5cff, opacity: 1 });
+    G.fx.ring(cx, cz, { r0: 0.5, r1: 9, dur: 0.6, color: 0x9d5cff, opacity: 0.6 });
     G.fx.burst(cx, 1, cz, { count: 16, color: 0xb46bff, size: 0.35, life: 0.7, gravity: -1 });
     sfx.zap();
   }
@@ -667,7 +657,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       bh.t += dt;
       const pull = 1 - bh.t / bh.dur;
       if (bh.t >= bh.dur) {
-        G.fx.ring(bh.x, bh.z, { r0: 0.5, r1: 10, dur: 0.5, color: 0xff4adf, opacity: 1 });
+        G.fx.ring(bh.x, bh.z, { r0: 0.5, r1: 10, dur: 0.5, color: 0xff4adf, opacity: 0.6 });
         blackholes.splice(i, 1);
         continue;
       }

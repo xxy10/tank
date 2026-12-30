@@ -388,23 +388,24 @@ export function createFX(world) {
       const c = col3(color);
       const y = opts.y ?? 0.5;
       const big = clamp(radius / 3, 0.6, 2.2);
-      this.flashSprite(x, y + 0.4, z, radius * 1.9, color, 0.16 + 0.05 * big, 1);
-      this.flashSprite(x, y + 0.4, z, radius * 0.9, 0xffffff, 0.1, 0.9);
-      this.ring(x, z, { r0: radius * 0.25, r1: radius * 1.5, dur: 0.42 + 0.1 * big, color, opacity: 0.95 });
-      if (opts.ring2 !== false) this.ring(x, z, { r0: radius * 0.1, r1: radius * 1.05, dur: 0.3, color: 0xffffff, opacity: 0.55 });
-      this.light(x, 2.2, z, color, 60 * big, 0.28);
+      // 闪光/光环亮度整体收敛: 避免叠加 Bloom 后泛白刺眼
+      this.flashSprite(x, y + 0.4, z, radius * 1.35, color, 0.14 + 0.04 * big, 0.68);
+      this.flashSprite(x, y + 0.4, z, radius * 0.6, 0xffffff, 0.09, 0.48);
+      this.ring(x, z, { r0: radius * 0.25, r1: radius * 1.5, dur: 0.42 + 0.1 * big, color, opacity: 0.78 });
+      if (opts.ring2 !== false) this.ring(x, z, { r0: radius * 0.1, r1: radius * 1.05, dur: 0.3, color: 0xffffff, opacity: 0.38 });
+      this.light(x, 2.2, z, color, 32 * big, 0.26);
       this.burst(x, 0.6, z, { count: Math.round(16 * big + 6), color, speedMin: 3, speedMax: 12 * big, size: 0.42, life: 0.55 });
       this.burst(x, 0.6, z, { count: Math.round(8 * big), color: 0xfff0c8, speedMin: 6, speedMax: 18, size: 0.26, life: 0.35, gravity: 10 });
       if (opts.smoke !== false) this.smokePuff(x, 0.5, z, { count: Math.round(4 * big), size: 1.2 * big, color: 0x1c1f2a });
       // 爆炸不再触发屏幕抖动 (仅保留轻微镜头推进)
-      world.fovKick(0.5 * big);
+      world.fovKick(0.4 * big);
     },
 
     /** 枪口焰 */
     muzzleFlash(x, y, z, dx, dz, color = 0xffb347, scale = 1) {
       const c = col3(color);
-      this.flashSprite(x, y, z, 1.5 * scale, color, 0.09, 1);
-      this.light(x, y + 0.3, z, color, 28 * scale, 0.12);
+      this.flashSprite(x, y, z, 1.3 * scale, color, 0.08, 0.62);
+      this.light(x, y + 0.3, z, color, 16 * scale, 0.1);
       for (let i = 0; i < 9; i++) {
         const sp = rand(14, 5) * scale;
         const sx = (Math.random() - 0.5) * 0.18, sz = (Math.random() - 0.5) * 0.18;
@@ -471,19 +472,19 @@ export function createFX(world) {
       co.material.opacity = alpha * 0.42;
     },
 
-    /** Boss 击毁大爆炸: 多重闪光/冲击环/火花/浓烟 */
+    /** Boss 击毁大爆炸: 多重闪光/冲击环/火花/浓烟 (亮度已收敛, 避免全屏过曝) */
     bigExplosion(x, z) {
-      this.flashSprite(x, 2, z, 18, 0xffd6a0, 0.4, 1);
-      this.flashSprite(x, 1.5, z, 10, 0xffffff, 0.25, 0.95);
-      this.ring(x, z, { r0: 1, r1: 14, dur: 0.8, color: 0xffb060, opacity: 1 });
-      this.ring(x, z, { r0: 0.5, r1: 9, dur: 0.6, color: 0xffffff, opacity: 0.7 });
-      this.ring(x, z, { r0: 0.5, r1: 6, dur: 0.5, color: 0xff5a2a, opacity: 0.9 });
-      this.light(x, 3, z, 0xffb060, 160, 0.6);
-      this.burst(x, 1.2, z, { count: 90, color: 0xffb060, speedMin: 4, speedMax: 22, size: 0.5, life: 0.9 });
-      this.burst(x, 1.2, z, { count: 50, color: 0xfff0c8, speedMin: 6, speedMax: 26, size: 0.34, life: 0.6, gravity: 12 });
-      this.smokePuff(x, 1, z, { count: 16, size: 2.4, spread: 3.2, color: 0x1c1f2a });
-      world.flash(0.45);
-      world.fovKick(2.5);
+      this.flashSprite(x, 2, z, 10, 0xffd6a0, 0.3, 0.72);
+      this.flashSprite(x, 1.5, z, 5, 0xffffff, 0.18, 0.5);
+      this.ring(x, z, { r0: 1, r1: 13, dur: 0.8, color: 0xffb060, opacity: 0.75 });
+      this.ring(x, z, { r0: 0.5, r1: 8, dur: 0.6, color: 0xffffff, opacity: 0.42 });
+      this.ring(x, z, { r0: 0.5, r1: 5.5, dur: 0.5, color: 0xff5a2a, opacity: 0.65 });
+      this.light(x, 3, z, 0xffb060, 75, 0.5);
+      this.burst(x, 1.2, z, { count: 75, color: 0xffb060, speedMin: 4, speedMax: 22, size: 0.5, life: 0.9 });
+      this.burst(x, 1.2, z, { count: 40, color: 0xfff0c8, speedMin: 6, speedMax: 26, size: 0.34, life: 0.6, gravity: 12 });
+      this.smokePuff(x, 1, z, { count: 15, size: 2.4, spread: 3.2, color: 0x1c1f2a });
+      world.flash(0.2);
+      world.fovKick(1.6);
     },
 
     /** 出生传送门 */
@@ -498,13 +499,13 @@ export function createFX(world) {
 
     /** 升级爆发 */
     levelUpBurst(x, z) {
-      this.ring(x, z, { r0: 0.5, r1: 9, dur: 0.7, color: 0xffd166, opacity: 1 });
-      this.ring(x, z, { r0: 0.2, r1: 4.5, dur: 0.45, color: 0xffffff, opacity: 0.8 });
+      this.ring(x, z, { r0: 0.5, r1: 9, dur: 0.7, color: 0xffd166, opacity: 0.6 });
+      this.ring(x, z, { r0: 0.2, r1: 4.5, dur: 0.45, color: 0xffffff, opacity: 0.45 });
       this.burst(x, 1.2, z, { count: 40, color: 0xffd166, speedMin: 3, speedMax: 11, size: 0.4, life: 0.9, gravity: 2 });
       this.burst(x, 1.2, z, { count: 18, color: 0x8ef2ff, speedMin: 2, speedMax: 8, size: 0.32, life: 0.8, gravity: 1 });
-      this.flashSprite(x, 1.6, z, 9, 0xffe6a0, 0.4, 0.9);
-      this.light(x, 3, z, 0xffd166, 90, 0.5);
-      world.flash(0.35);
+      this.flashSprite(x, 1.6, z, 6, 0xffe6a0, 0.3, 0.6);
+      this.light(x, 3, z, 0xffd166, 55, 0.4);
+      world.flash(0.18);
     },
 
     /** 飘字 */
