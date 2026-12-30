@@ -452,7 +452,8 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
 
 export function xpNeed(level) {
   // 前期升级极快 (1 级仅需 1 点经验, 2 级 3 点), 之后随等级平滑增长
-  return Math.max(1, Math.floor(1.1 * (level - 1) * (level - 1) + 1.2 * level));
+  // 二次项系数 0.85 (原 1.1): 中后期升级需求降低约 20%, 让玩家强化数量跟得上敌潮成长
+  return Math.max(1, Math.floor(0.85 * (level - 1) * (level - 1) + 1.2 * level));
 }
 
 /** 查询某张卡所属的升华路线: { family, baseDefs, ascDef } */

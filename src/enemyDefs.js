@@ -22,8 +22,8 @@ export function eliteTierDef(tier) {
   if (n > 512) {
     const k = n - 1;
     return {
-      id: n, name: `超阶精英 Lv.${n}`, scale: 1.35 + 0.3 * k, hp: 5 * Math.pow(2.2, k),
-      dmg: 1.4 * Math.pow(1.22, k), xp: 5 * Math.pow(2.1, k),
+      id: n, name: `超阶精英 Lv.${n}`, scale: 1.35 + 0.3 * k, hp: 3.5 * Math.pow(1.75, k),
+      dmg: 1.3 * Math.pow(1.17, k), xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(n - 1) % ELITE_AURA_COLORS.length], drop: 1,
     };
@@ -35,9 +35,9 @@ export function eliteTierDef(tier) {
       id: i,
       name: i <= ELITE_NAMES.length ? ELITE_NAMES[i - 1] : `超阶领主 Lv.${i}`,
       scale: 1.35 + 0.3 * k,
-      hp: 5 * Math.pow(2.2, k),
-      dmg: 1.4 * Math.pow(1.22, k),
-      xp: 5 * Math.pow(2.1, k),
+      hp: 3.5 * Math.pow(1.75, k),
+      dmg: 1.3 * Math.pow(1.17, k),
+      xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(i - 1) % ELITE_AURA_COLORS.length],
       drop: Math.min(1, 0.5 + 0.15 * k),
@@ -108,7 +108,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'rotmaw', name: '腐喉', sub: 'ROTMAW', type: 'monster', unlock: 240,
-    hp: 6000, speed: 1.4, radius: 3.0, touch: 28, xp: 300,
+    hp: 4000, speed: 1.4, radius: 3.0, touch: 28, xp: 300,
     colorA: 0x7dff3a, colorB: 0x1e5a14,
     cycle: [
       { kind: 'fan', cd: 5.0, n: 7, spread: 1.1, dmg: 12, speed: 10 },
@@ -119,7 +119,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'hivequeen', name: '蜂巢之主', sub: 'HIVE QUEEN', type: 'monster', unlock: 360,
-    hp: 14000, speed: 1.2, radius: 3.2, touch: 30, xp: 300,
+    hp: 5300, speed: 1.2, radius: 3.2, touch: 30, xp: 300,
     colorA: 0xffd23a, colorB: 0x8a5a00,
     cycle: [
       { kind: 'spiral', cd: 5.5, n: 30, dmg: 8, speed: 8, turns: 3 },
@@ -130,7 +130,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'titancannon', name: '泰坦炮', sub: 'TITAN CANNON', type: 'mech', unlock: 480,
-    hp: 30000, speed: 0.9, radius: 3.5, touch: 34, xp: 300,
+    hp: 6600, speed: 0.9, radius: 3.5, touch: 34, xp: 300,
     colorA: 0xd23aff, colorB: 0x3a0a5a,
     cycle: [
       { kind: 'beams', cd: 6.0, n: 4, dmg: 30, range: 26, sweep: 2.2 },
@@ -141,7 +141,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'magmalord', name: '熔核霸主', sub: 'MAGMA LORD', type: 'monster', unlock: 600,
-    hp: 52000, speed: 1.1, radius: 3.4, touch: 34, xp: 300,
+    hp: 7900, speed: 1.1, radius: 3.4, touch: 34, xp: 300,
     colorA: 0xff5a1a, colorB: 0x5a1408,
     cycle: [
       { kind: 'slam', cd: 4.0 },
@@ -152,7 +152,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'voltstorm', name: '雷暴引擎', sub: 'VOLTSTORM', type: 'mech', unlock: 720,
-    hp: 75000, speed: 1.0, radius: 3.2, touch: 32, xp: 300,
+    hp: 9200, speed: 1.0, radius: 3.2, touch: 32, xp: 300,
     colorA: 0x5ce1ff, colorB: 0x0a2a4a,
     cycle: [
       { kind: 'beams', cd: 6.0, n: 5, dmg: 28, range: 28, sweep: 2.6 },
@@ -163,7 +163,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'voidmaw', name: '噬星巨口', sub: 'VOIDMAW', type: 'monster', unlock: 840,
-    hp: 110000, speed: 0.9, radius: 3.8, touch: 36, xp: 300,
+    hp: 10500, speed: 0.9, radius: 3.8, touch: 36, xp: 300,
     colorA: 0x9d5cff, colorB: 0x2a0a4a,
     cycle: [
       { kind: 'rings', cd: 7.0, n: 30, dmg: 10, speed: 9 },
@@ -174,7 +174,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'swarmfather', name: '蜂群之父', sub: 'SWARM FATHER', type: 'monster', unlock: 960,
-    hp: 160000, speed: 1.3, radius: 3.0, touch: 32, xp: 300,
+    hp: 11800, speed: 1.3, radius: 3.0, touch: 32, xp: 300,
     colorA: 0xffd23a, colorB: 0x6a4a00,
     cycle: [
       { kind: 'summon', cd: 4.5, ids: ['hornet', 'swarm_wasp'], n: 14 },
@@ -185,7 +185,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'prismcolossus', name: '晶核巨像', sub: 'PRISM COLOSSUS', type: 'monster', unlock: 1080,
-    hp: 230000, speed: 1.0, radius: 3.5, touch: 34, xp: 300, guns: 5,
+    hp: 13100, speed: 1.0, radius: 3.5, touch: 34, xp: 300, guns: 5,
     colorA: 0x5ce1ff, colorB: 0x123a5a,
     cycle: [
       { kind: 'rings', cd: 7.0, n: 32, dmg: 10, speed: 9 },
@@ -196,7 +196,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'forgeking', name: '熔炉之王', sub: 'FORGE KING', type: 'mech', unlock: 1200,
-    hp: 320000, speed: 0.9, radius: 3.7, touch: 34, xp: 300, guns: 4,
+    hp: 14400, speed: 0.9, radius: 3.7, touch: 34, xp: 300, guns: 4,
     colorA: 0xff7a2a, colorB: 0x4a1408,
     cycle: [
       { kind: 'rocket_rain', cd: 8.0, n: 14, dmg: 22, aoe: 3.0 },
@@ -207,7 +207,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'hivemind', name: '虫巢意志', sub: 'HIVE MIND', type: 'monster', unlock: 1320,
-    hp: 450000, speed: 1.1, radius: 3.5, touch: 34, xp: 300, guns: 2,
+    hp: 15700, speed: 1.1, radius: 3.5, touch: 34, xp: 300, guns: 2,
     colorA: 0xa8ff3a, colorB: 0x1e4a12,
     cycle: [
       { kind: 'summon', cd: 5.0, ids: ['hiveguard', 'tarantula'], n: 5 },
@@ -218,7 +218,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'railfortress', name: '磁轨要塞', sub: 'RAIL FORTRESS', type: 'mech', unlock: 1440,
-    hp: 620000, speed: 0.8, radius: 3.8, touch: 36, xp: 300, guns: 6,
+    hp: 17000, speed: 0.8, radius: 3.8, touch: 36, xp: 300, guns: 6,
     colorA: 0x8fd8ff, colorB: 0x162a44,
     cycle: [
       { kind: 'beams', cd: 6.0, n: 6, dmg: 32, range: 30, sweep: 2.8 },
@@ -229,7 +229,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'duneterror', name: '沙海巨蠕', sub: 'DUNE TERROR', type: 'monster', unlock: 1560,
-    hp: 850000, speed: 1.0, radius: 3.6, touch: 36, xp: 300, guns: 3,
+    hp: 18300, speed: 1.0, radius: 3.6, touch: 36, xp: 300, guns: 3,
     colorA: 0xffc45a, colorB: 0x4a300a,
     cycle: [
       { kind: 'slam', cd: 4.0 },
@@ -240,7 +240,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'abomination', name: '终焉畸变体', sub: 'ABOMINATION', type: 'monster', unlock: 1680,
-    hp: 1150000, speed: 1.0, radius: 4.0, touch: 38, xp: 300, guns: 3,
+    hp: 19600, speed: 1.0, radius: 4.0, touch: 38, xp: 300, guns: 3,
     colorA: 0xff3a6a, colorB: 0x3a0a1a,
     cycle: [
       { kind: 'charge', cd: 6.0, dmg: 46, speed: 8 },
@@ -251,7 +251,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'omega_engine', name: '终焉引擎', sub: 'OMEGA ENGINE', type: 'mech', unlock: 1800,
-    hp: 1550000, speed: 0.85, radius: 4.0, touch: 38, xp: 300, guns: 6,
+    hp: 20900, speed: 0.85, radius: 4.0, touch: 38, xp: 300, guns: 6,
     colorA: 0xe8f4ff, colorB: 0x101820,
     cycle: [
       { kind: 'beams', cd: 6.0, n: 7, dmg: 34, range: 32, sweep: 3.0 },
@@ -262,7 +262,7 @@ export const BOSS_DEFS = [
   },
   {
     id: 'steel_sovereign', name: '钢铁主宰', sub: 'STEEL SOVEREIGN', type: 'mech', unlock: 1920,
-    hp: 2100000, speed: 0.95, radius: 4.2, touch: 40, xp: 300, guns: 5,
+    hp: 22200, speed: 0.95, radius: 4.2, touch: 40, xp: 300, guns: 5,
     colorA: 0xffd75e, colorB: 0x1a1e2a,
     cycle: [
       { kind: 'slam', cd: 4.0 },
@@ -276,19 +276,21 @@ export const BOSS_DEFS = [
 
 // ---------------- 难度曲线 ----------------
 // 刷怪上限 (随时间与玩家等级增长, 到顶后不再增加)
-export const SPAWN_CAP_MAX = 280;      // 同屏敌人数量上限
-export const SPAWN_BATCH_MAX = 10;     // 单批生成数量上限
-export const SPAWN_INTERVAL_MIN = 0.14; // 生成间隔下限 (秒)
+export const SPAWN_CAP_MAX = 170;      // 同屏敌人数量上限
+export const SPAWN_BATCH_MAX = 8;      // 单批生成数量上限
+export const SPAWN_INTERVAL_MIN = 0.32; // 生成间隔下限 (秒)
 
 export function difficultyAt(t, level = 1) {
-  const hpS = 1 + 0.010 * t + Math.pow(t / 120, 1.8) * 0.4;
-  const dmgS = 1 + t / 100;
+  // 血量/伤害随时间的成长整体放缓 (与玩家强化成长曲线对齐):
+  // 1.6 次幂曲线 + 0.5 系数, 相比旧版 t^1.8 大幅收敛, 后期不再反超玩家输出
+  const hpS = 1 + 0.007 * t + Math.pow(t / 150, 1.6) * 0.5;
+  const dmgS = 1 + t / 150;
   const spdS = Math.min(1.35, 1 + t / 1200);
   // 刷怪节奏与同屏数量: 随时间和玩家等级逐渐提升, 各自有上限
   const lv = Math.max(0, (level || 1) - 1);
-  const interval = Math.max(SPAWN_INTERVAL_MIN, 0.85 * Math.pow(0.78, t / 60) / (1 + Math.min(1.5, lv * 0.02)));
-  const batch = Math.min(SPAWN_BATCH_MAX, 1 + Math.floor(t / 60) + Math.floor(lv / 8));
-  const cap = Math.min(SPAWN_CAP_MAX, 40 + t / 2 + lv * 2);
+  const interval = Math.max(SPAWN_INTERVAL_MIN, 0.9 * Math.pow(0.87, t / 60) / (1 + Math.min(0.7, lv * 0.01)));
+  const batch = Math.min(SPAWN_BATCH_MAX, 1 + Math.floor(t / 110) + Math.floor(lv / 13));
+  const cap = Math.min(SPAWN_CAP_MAX, 30 + t / 3.6 + lv * 1.1);
   return { hpS, dmgS, spdS, interval, batch, cap, wave: Math.floor(t / 60) + 1 };
 }
 

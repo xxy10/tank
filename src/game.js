@@ -14,7 +14,7 @@ import { clamp, rand, dist2, TAU, fmtTime } from './util.js';
 // ------------------------------------------------------------
 const BASE_POWER = (26 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
 const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
-const POWER_FACTOR_MAX = 3.2;
+const POWER_FACTOR_MAX = 2.8;
 const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
 export function estimatePowerRatio(s) {
   const w = s.wep || {};
@@ -128,10 +128,10 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  /** 玩家输出系数目标值: 0.4 + 0.6*sqrt(输出倍率), 上限 3.2 */
+  /** 玩家输出系数目标值: 0.4 + 0.58*sqrt(输出倍率), 上限 2.8 */
   function powerTarget() {
     const ratio = Math.max(1, G._powerRatio || 1);
-    return Math.min(POWER_FACTOR_MAX, 0.4 + 0.6 * Math.sqrt(ratio));
+    return Math.min(POWER_FACTOR_MAX, 0.4 + 0.58 * Math.sqrt(ratio));
   }
 
   /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
@@ -335,7 +335,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.projectiles.explodeDamage(e.pos.x, e.pos.z, kr, 18 * s.damage, {});
       G.fx.ring(e.pos.x, e.pos.z, { r0: 0.4, r1: kr, dur: 0.3, color: 0xff8a1e, opacity: 0.8 });
     }
-    G.pickups.dropFromXP(e.pos.x, e.pos.z, e.xp);
+    // 击杀经验随时间递增 (每 7 分钟 ×2), 保证后期升级速度跟得上敌人血量成长
+    G.pickups.dropFromXP(e.pos.x, e.pos.z, Math.max(1, Math.round(e.xp * (1 + G.run.time / 420))));
     if (e.eliteTier > 0) {
       const et = eliteTierDef(e.eliteTier);
       if (Math.random() < et.drop) G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'chest');
@@ -506,11 +507,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
 
   // ---------------- 生成器 ----------------
   // 精英词条可叠加晋升: 先判定是否出精英, 再按叠加概率连续 +1 阶 (几何分布, 阶级无上限)
+  // 词缀概率与叠加率放缓: 避免出现 2.2^k 血量墙 (高阶精英变成打不动的肉盾)
   function rollEliteTier(t, def) {
     if (!def || def.behavior === 'boss' || def.swarm || def.id === 'swarm_wasp' || def.id === 'hornet') return 0;
-    const chance = Math.min(0.18, 0.02 + t * 0.00012);
+    const chance = Math.min(0.14, 0.02 + t * 0.00009);
     if (Math.random() >= chance) return 0;
-    const stack = Math.min(0.55, 0.28 + t * 0.0001);
+    const stack = Math.min(0.45, 0.2 + t * 0.00008);
     const u = Math.max(1e-9, Math.random());
     return 1 + Math.floor(Math.log(u) / Math.log(stack));
   }
