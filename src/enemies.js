@@ -96,7 +96,7 @@ export function createEnemySystem(world, fx, hooks) {
     if (opts.stun) e.stunT = Math.max(e.stunT, opts.stun);
     if (opts.knock && !e.isBoss) { e.knockX += opts.knockX || 0; e.knockZ += opts.knockZ || 0; }
     // 处决协议: 生命低于 18% 的非 Boss 直接处决
-    if (e.hp > 0 && st && st.execute && !e.isBoss && e.hp < e.maxHp * 0.18) {
+    if (e.hp > 0 && st && st.execute && !e.isBoss && e.hp < e.maxHp * (st.executePct || 0.18)) {
       e.hp = 0;
       fx.ring(e.pos.x, e.pos.z, { r0: 0.3, r1: 1.8, dur: 0.3, color: 0xff4a4a, opacity: 0.9 });
     }

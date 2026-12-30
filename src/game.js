@@ -3,7 +3,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { ENEMY_DEFS, BOSS_DEFS, difficultyAt, waveLabel, SPAWN_BATCH_MAX } from './enemyDefs.js';
-import { BASE_STATS, recomputeStats, drawThree, xpNeed } from './upgrades.js';
+import { BASE_STATS, recomputeStats, drawThree, xpNeed, UPGRADE_MAP, ASC_MAP } from './upgrades.js';
 import { sfx } from './audio.js';
 import { clamp, rand, dist2, TAU } from './util.js';
 
@@ -13,6 +13,7 @@ import { clamp, rand, dist2, TAU } from './util.js';
 const BASE_POWER = (26 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
 const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
 const POWER_FACTOR_MAX = 3.2;
+const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
 export function estimatePowerRatio(s) {
   const w = s.wep || {};
   const dmg = s.damage || 1;
@@ -22,55 +23,57 @@ export function estimatePowerRatio(s) {
   let dps = 0;
 
   if (w.cannon > 0) {
-    const L = w.cannon;
+    const L = w.cannon, A = wepAscOf(s, 'cannon');
     const shots = 1 + (s.multishot || 0) + (L >= 4 ? 1 : 0);
-    const per = 26 * (1 + 0.35 * (L - 1)) * dmg * critMul;
+    const per = 26 * (1 + 0.35 * (L - 1)) * (1 + 0.22 * A) * dmg * critMul;
     dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * fr * cd / 0.85;
   }
   if (w.mg > 0) {
-    const L = w.mg;
-    const per = 5 * (1 + 0.25 * (L - 1)) * dmg * critMul;
-    const multi = 1 + 0.25 * (s.pierce || 0) + (L >= 3 ? 0.2 : 0);
-    const rate = (fr * cd / 0.11 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1);
+    const L = w.mg, A = wepAscOf(s, 'mg');
+    const per = 5 * (1 + 0.25 * (L - 1)) * (1 + 0.15 * A) * dmg * critMul;
+    const multi = 1 + 0.25 * (s.pierce || 0) + (L >= 3 ? 0.2 : 0) + (A >= 2 ? 0.1 : 0);
+    const rate = (fr * cd / 0.11 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1) * (1 + 0.15 * A);
     dps += per * multi * rate;
   }
   if (w.missile > 0) {
-    const L = w.missile;
-    dps += 22 * (1 + 0.3 * (L - 1)) * dmg * critMul * (1 + L) * (fr * cd / 1.8);
+    const L = w.missile, A = wepAscOf(s, 'missile');
+    const n = 1 + L + Math.floor(A / 2);
+    dps += 22 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * critMul * n * (fr * cd / 1.8);
   }
   if (w.laser > 0) {
-    const L = w.laser;
-    const active = 0.55 + 0.1 * (L - 1);
-    const cdL = 2.0 / fr / cd * (L >= 4 ? 0.75 : 1);
-    dps += 7 * (1 + 0.3 * (L - 1)) * dmg / 0.07 * (active / (active + cdL)) * 1.6;
+    const L = w.laser, A = wepAscOf(s, 'laser');
+    const active = 0.55 + 0.1 * (L - 1) + 0.04 * A;
+    const cdL = 2.0 / fr / cd * (L >= 4 ? 0.75 : 1) / (1 + 0.05 * A);
+    dps += 7 * (1 + 0.3 * (L - 1)) * (1 + 0.15 * A) * dmg / 0.07 * (active / (active + cdL)) * 1.6;
   }
   if (w.chain > 0) {
-    const L = w.chain;
-    dps += 14 * (1 + 0.3 * (L - 1)) * dmg * Math.min(4, 2 + L) / (1.4 / fr / cd * (L >= 4 ? 0.7 : 1));
+    const L = w.chain, A = wepAscOf(s, 'chain');
+    dps += 14 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * Math.min(7, 2 + L + A) / (1.4 / fr / cd * (L >= 4 ? 0.7 : 1));
   }
   if (w.drone > 0) {
-    const L = w.drone;
-    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * critMul * L * fr / 0.42;
+    const L = w.drone, A = wepAscOf(s, 'drone');
+    const n = L + Math.floor(A / 2);
+    dps += 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * critMul * n * fr * (1 + 0.12 * A) / 0.42;
   }
   if (w.mine > 0) {
-    const L = w.mine;
-    dps += 45 * (1 + 0.3 * (L - 1)) * dmg * (L >= 5 ? 2 : 1) / (1.6 / fr / (L >= 3 ? 1.4 : 1)) * 0.5;
+    const L = w.mine, A = wepAscOf(s, 'mine');
+    dps += 45 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * (L >= 5 ? 2 : 1) / (1.6 / fr / (L >= 3 ? 1.4 : 1) / (1 + 0.1 * A)) * 0.5;
   }
   if (w.flamer > 0) {
-    const L = w.flamer;
-    dps += 5 * (1 + 0.3 * (L - 1)) * dmg / 0.07 * fr * (0.6 + 0.15 * (L - 1));
+    const L = w.flamer, A = wepAscOf(s, 'flamer');
+    dps += 5 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg / 0.07 * fr * (0.6 + 0.15 * (L - 1)) * (1 + 0.08 * A);
   }
   if (w.tesla > 0) {
-    const L = w.tesla;
-    dps += 8 * (1 + 0.3 * (L - 1)) * dmg * fr * (L >= 3 ? 1.4 : 1) * 2.0;
+    const L = w.tesla, A = wepAscOf(s, 'tesla');
+    dps += 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * fr * (L >= 3 ? 1.4 : 1) * (1 + 0.12 * A) * 2.0 * (1 + 0.08 * A);
   }
   if (w.mortar > 0) {
-    const L = w.mortar;
-    dps += 30 * (1 + 0.3 * (L - 1)) * dmg * (1 + L) * 1.5 / (2.5 / fr / cd * (L >= 3 ? 0.75 : 1));
+    const L = w.mortar, A = wepAscOf(s, 'mortar');
+    dps += 30 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * (1 + L + Math.floor(A / 2)) * 1.5 / (2.5 / fr / cd * (L >= 3 ? 0.75 : 1));
   }
   if (w.nova > 0) {
-    const L = w.nova;
-    dps += 18 * (1 + 0.35 * (L - 1)) * dmg * 1.8 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1));
+    const L = w.nova, A = wepAscOf(s, 'nova');
+    dps += 18 * (1 + 0.35 * (L - 1)) * (1 + 0.18 * A) * dmg * 1.8 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1) / (1 + 0.05 * A));
   }
   return dps / BASE_POWER;
 }
@@ -219,11 +222,11 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       dmg -= absorbed;
       G.fx.ring(p.pos.x, p.pos.z, { r0: 1.2, r1: 2.4, dur: 0.25, color: 0x5ce1ff, opacity: 0.8 });
       sfx.shield();
-      if (p.shield <= 0 && s.shieldNova) fireNovaPlayer(1.2, 10, '#8ef2ff');
+      if (p.shield <= 0 && s.shieldNova) fireNovaPlayer(s.shieldNovaR || 1.2, 10 * s.damage, 0x8ef2ff);
     }
     if (s.deathNova && (G._dnCd || 0) <= 0) {
       fireNovaPlayer(6.5, 18 * s.damage, 0xffd166);
-      G._dnCd = 6;
+      G._dnCd = s.deathNovaCd || 6;
     }
     if (dmg > 0) {
       p.hp -= dmg;
@@ -281,8 +284,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.fx.dmgText(G.player.pos.x, 2.4, G.player.pos.z, '+' + s.lifesteal, 'heal');
     }
     if (s.killExplode) {
-      G.projectiles.explodeDamage(e.pos.x, e.pos.z, 2.5, 18 * s.damage, {});
-      G.fx.ring(e.pos.x, e.pos.z, { r0: 0.4, r1: 2.5, dur: 0.3, color: 0xff8a1e, opacity: 0.8 });
+      const kr = s.killExplodeR || 2.5;
+      G.projectiles.explodeDamage(e.pos.x, e.pos.z, kr, 18 * s.damage, {});
+      G.fx.ring(e.pos.x, e.pos.z, { r0: 0.4, r1: kr, dur: 0.3, color: 0xff8a1e, opacity: 0.8 });
     }
     G.pickups.dropFromXP(e.pos.x, e.pos.z, e.xp);
     if (e.elite && Math.random() < 0.5) {
@@ -322,10 +326,44 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     sfx.levelup();
   }
 
+  /** 满级升华: 将该系基础卡融合回收, 转化为可继续升级的升华卡 Lv.1 */
+  function ascendFamily(family) {
+    const ascDef = ASC_MAP.get('asc_' + family);
+    if (!ascDef) return null;
+    for (const bid of ascDef.baseIds) G.upgrades.delete(bid);
+    G.upgrades.set(ascDef.id, 1);
+    const p = G.player.pos;
+    G.fx.levelUpBurst(p.x, p.z);
+    G.fx.ring(p.x, p.z, { r0: 1, r1: 7, dur: 0.6, color: 0xffd166, opacity: 1 });
+    G.fx.ring(p.x, p.z, { r0: 0.5, r1: 3.5, dur: 0.4, color: 0xffffff, opacity: 0.8 });
+    world.flash(0.45);
+    world.shake(0.35);
+    sfx.bigExplosion ? sfx.bigExplosion() : sfx.levelup();
+    ui.toastBig(`升华：${ascDef.name}`, `ASCENDED · Lv.1/${ascDef.maxLv}`);
+    return ascDef;
+  }
+
   /** 应用一张强化卡 (升级/宝箱共用) */
   function applyCard(def) {
     if (!def) return;
+    if (def.kind === 'ascend') {
+      // 升华卡升级 (满级后不再增加)
+      const cur = G.upgrades.get(def.id) || 0;
+      if (cur >= def.maxLv) return;
+      G.upgrades.set(def.id, cur + 1);
+      recompute();
+      return;
+    }
     G.upgrades.set(def.id, (G.upgrades.get(def.id) || 0) + 1);
+    // 某个 buff 满级 → 自动与同系其他 buff 融合升华
+    if (def.kind !== 'ascend' && def.ascendable && def.family) {
+      const count = G.upgrades.get(def.id) || 0;
+      const atMax = def.kind === 'weapon' ? def.level >= 5 : count >= (def.maxLv || 3);
+      if (atMax) {
+        if (!G.upgrades.has('asc_' + def.family)) ascendFamily(def.family);
+        else G.upgrades.delete(def.id);
+      }
+    }
     recompute();
     if (def.id === 'repair_kit') {
       G.player.hp = Math.min(G.stats.maxHp, G.player.hp + G.stats.maxHp * 0.5);
@@ -534,8 +572,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     tank.root.position.copy(p.pos);
     tank.root.rotation.y = p.yaw;
 
-    // 狂暴
-    const frenzy = s.frenzy && p.hp < s.maxHp * 0.4 ? 1.5 : 1;
+    // 狂暴 (可叠加提高低血量射速加成)
+    const frenzy = s.frenzy && p.hp < s.maxHp * 0.4 ? 1 + (s.frenzyBonus ?? 0.5) : 1;
     G._frenzy = frenzy;
 
     // 炮塔自动瞄准 (取最近敌人)
@@ -568,8 +606,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     const R = G.run;
     // 选牌界面保持慢动作; 其他状态缓慢恢复常速
     if (G.state !== 'levelup') G.timeScale += (1 - G.timeScale) * Math.min(1, dtRaw * 2.5);
-    // 时间缓流: 敌人移动/攻击速度 -12%
-    const enemyScale = G.stats.timeWarp ? 0.88 : 1;
+    // 时间缓流: 敌人移动/攻击速度降低 (可叠加)
+    const enemyScale = G.stats.timeWarp ? (G.stats.timeWarpF || 0.88) : 1;
     // 玩家输出系数沿曲线缓慢爬升 (输出变化时 recompute 已以当前系数为新起点重定曲线)
     if (G.state === 'playing' || G.state === 'levelup') advancePowerRamp(dtRaw);
 
@@ -591,7 +629,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       if (G.stats.blackhole) {
         G._bhCd = (G._bhCd || 0) - dt;
         if (G._bhCd <= 0) {
-          G._bhCd = 12;
+          G._bhCd = G.stats.blackholeCd || 12;
           spawnBlackhole();
         }
         updateBlackholes(dt);
@@ -679,6 +717,10 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       }
     },
     debugAddXp(v) { addXp(v || 100); },
+    debugGive(id) {
+      const def = UPGRADE_MAP.get(id);
+      if (def) applyCard(def);
+    },
     debugTime(t) { G.run.time = t; G.run.diff = dynamicDiff(); },
     debugPower: () => ({ ratio: G._powerRatio, from: G._powerFrom, target: G._powerTo, factor: G._powerFactor, elapsed: G._powerElapsed, hpS: dynamicDiff().hpS }),
     debugGod() { G.player.hp = G.stats.maxHp; G.player.iframe = 999; },

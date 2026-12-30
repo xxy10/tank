@@ -32,6 +32,7 @@ export function createProjectiles(world, fx, enemies) {
       pierce: 0, color: 0xffffff, size: 0.16,
       hitSet: null, kind: 'bullet', // bullet | missile | mine | rocket
       target: null, turnRate: 0, accel: 0,
+      aoe: 0, trailColor: 0xffffff, trailLv: 0, // 强化外观: 爆炸范围 / 拖尾颜色与等级
     });
   }
   let bCursor = 0;
@@ -51,6 +52,9 @@ export function createProjectiles(world, fx, enemies) {
     b.target = opts.target ?? null;
     b.turnRate = opts.turnRate ?? 0;
     b.accel = opts.accel ?? 0;
+    b.aoe = opts.aoe ?? 0;
+    b.trailColor = opts.trailColor ?? b.color;
+    b.trailLv = opts.trailLv ?? 0;
     // 穿透弹需要记录已命中目标, 避免同一目标重复结算
     if (b.pierce > 0) {
       if (!b.hitSet) b.hitSet = new Set();
@@ -188,8 +192,8 @@ export function createProjectiles(world, fx, enemies) {
     if (n > 0) sfx.zap();
   }
 
-  /** 弹幕反射: 主炮爆炸清除范围内敌弹, 25% 反弹为玩家子弹 */
-  function reflectBullets(x, z, radius) {
+  /** 弹幕反射: 主炮爆炸清除范围内敌弹, 按概率反弹为玩家子弹 */
+  function reflectBullets(x, z, radius, chance = 0.25) {
     const r2 = radius * radius;
     for (const b of ebullets) {
       if (!b.active) continue;
@@ -197,7 +201,7 @@ export function createProjectiles(world, fx, enemies) {
       if (dx * dx + dz * dz > r2) continue;
       b.active = false; b.mesh.visible = false;
       fx.hitSpark(b.x, b.y, b.z, 0x9fe8ff, 0, 0);
-      if (Math.random() < 0.25) {
+      if (Math.random() < chance) {
         spawnBullet({
           x: b.x, y: b.y, z: b.z,
           vx: -b.vx * 1.15, vz: -b.vz * 1.15,
@@ -219,7 +223,7 @@ export function createProjectiles(world, fx, enemies) {
       if (b.life <= 0) {
         // 火箭/导弹引信自爆: 未直接命中也造成范围伤害, 不白白飞空
         if (b.kind === 'rocket' || b.kind === 'missile') {
-          const rad = b.radius > 0.4 ? b.radius * 5 : 2.2;
+          const rad = b.aoe || (b.radius > 0.4 ? b.radius * 5 : 2.2);
           explodeDamage(b.x, b.z, rad * 0.85, b.dmg, { sparkColor: b.color, crit: b.crit });
           fx.explode(b.x, b.z, { radius: rad * 0.5, color: b.color });
         }
@@ -251,6 +255,13 @@ export function createProjectiles(world, fx, enemies) {
       b.z += b.vz * dt;
       b.mesh.position.set(b.x, b.y, b.z);
 
+      // 强化外观: 随 buff 附加的拖尾粒子 (等级越高越密越大; 小弹丸需 2 级起)
+      if (b.trailLv > 0 && (b.radius >= 0.2 || b.trailLv >= 2)) {
+        if (Math.random() < dt * (14 + 12 * b.trailLv)) {
+          fx.trail(b.x, b.y, b.z, b.trailColor, 0.14 + 0.07 * b.trailLv, 0.22 + 0.05 * b.trailLv);
+        }
+      }
+
       // 出界
       const dxp = b.x - playerPos.x, dzp = b.z - playerPos.z;
       if (dxp * dxp + dzp * dzp > 55 * 55) { b.active = false; b.mesh.visible = false; continue; }
@@ -267,18 +278,19 @@ export function createProjectiles(world, fx, enemies) {
         if (b.hitSet) b.hitSet.add(e);
         const impact = b.kind === 'rocket' || b.kind === 'missile' || b.radius > 0.4;
         if (impact) {
-          const rad = b.radius > 0.4 ? b.radius * 5 : 2.2;
+          const rad = b.aoe || (b.radius > 0.4 ? b.radius * 5 : 2.2);
           explodeDamage(b.x, b.z, rad, b.dmg, {
             knock: b.kind === 'rocket',
             sparkColor: b.color,
             crit: b.crit,
           });
           fx.explode(b.x, b.z, { radius: rad * 0.6, color: b.color });
+          if (b.trailLv >= 2) fx.ring(b.x, b.z, { r0: rad * 0.3, r1: rad * 1.15, dur: 0.3, color: b.color, opacity: 0.6 });
           if (b.kind === 'rocket' || b.kind === 'missile') {
             // 电磁弹头 / 弹幕反射 (仅主炮弹)
             if (b.kind === 'rocket' && curStats) {
               if (curStats.chainOnHit) chainOnHit(b.x, 1.0, b.z, b.dmg * 0.5, curStats.chainOnHit);
-              if (curStats.reflect) reflectBullets(b.x, b.z, rad);
+              if (curStats.reflect) reflectBullets(b.x, b.z, rad, curStats.reflectChance || 0.25);
             }
             b.active = false; b.mesh.visible = false; break;
           }

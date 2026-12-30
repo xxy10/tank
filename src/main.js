@@ -199,6 +199,11 @@ function refreshHints() {
 }
 ui.setUpgradesGetter((id) => game.G.upgrades.get(id) || 0);
 ui.setViewMode(world.getView().index);
+// 点击 HUD 强化图标: 暂停并打开该强化的详情面板
+ui.onBuffIconClick = (id) => {
+  if (game.G.state === 'playing') { togglePause(true); ui.selectBuff(id); }
+  else if (game.G.state === 'paused') ui.selectBuff(id);
+};
 refreshHints();
 window.addEventListener('gamepadconnected', (e) => {
   ui.toastBig('手柄已连接', String(e.gamepad.id || 'Gamepad').slice(0, 24), 1400);
@@ -265,7 +270,7 @@ window.__steel = {
   start: () => restart(),
   addXp: (n) => game.debugAddXp(n),
   spawn: (id, n) => game.debugSpawn(id, n),
-  give: (id) => { game.G.upgrades.set(id, (game.G.upgrades.get(id) || 0) + 1); },
+  give: (id) => game.debugGive(id),
   time: (t) => game.debugTime(t),
   god: () => game.debugGod(),
   killAll: () => game.debugKillAll(),

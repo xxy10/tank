@@ -2,7 +2,8 @@
 // ui.js — HUD / 升级选牌 / 横幅 / 面板
 // ============================================================
 import { fmt, fmtTime } from './util.js';
-import { RARITY, UPGRADE_MAP } from './upgrades.js';
+import { RARITY, UPGRADE_MAP, getAscendRoute } from './upgrades.js';
+import { CODEX_ENTRIES, CODEX_MAP, enemyCodexInfo, requestPortraits, getPortrait } from './codex.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,6 +37,14 @@ export function createUI() {
     rerollCount: $('reroll-count'),
     pause: $('pause'),
     pauseBuffs: $('pause-buffs'),
+    pauseBuffTotal: $('pause-buff-total'),
+    pauseBuffDetail: $('pause-buff-detail'),
+    pauseTabBuffs: $('pause-tab-buffs'),
+    pauseTabCodex: $('pause-tab-codex'),
+    pauseBuffsPane: $('pause-buffs-pane'),
+    pauseCodexPane: $('pause-codex-pane'),
+    codexGrid: $('codex-grid'),
+    codexDetail: $('codex-detail'),
     gameover: $('gameover'),
     goStats: $('go-stats'),
     goBuffs: $('go-buffs'),
@@ -76,9 +85,141 @@ export function createUI() {
   }
 
   function cardTagline(def) {
+    if (def.kind === 'ascend') return '升华强化';
     if (def.kind === 'weapon') return '武器强化';
     if (def.kind === 'stat') return '属性强化';
     return '特殊模块';
+  }
+
+  function levelText(def, n) {
+    if (def.kind === 'ascend') return `升华 Lv.${n}/${def.maxLv}`;
+    if (def.kind === 'weapon') return `Lv.${def.level}`;
+    return `Lv.${n}/${def.maxLv || 3}`;
+  }
+
+  // ---------------- 暂停: 强化详情 + 升华路线 ----------------
+  function renderBuffDetail(id) {
+    const box = el.pauseBuffDetail;
+    if (!box) return;
+    const def = UPGRADE_MAP.get(id);
+    if (!def) { box.innerHTML = '<div class="detail-empty">未找到该强化</div>'; return; }
+    const ownedMap = ui._pauseOwned || new Map();
+    const owned = ownedMap.get(id) || 0;
+    const route = getAscendRoute(id);
+    const ascOwned = route && route.ascDef ? (ownedMap.get(route.ascDef.id) || 0) : 0;
+    let routeHtml = '';
+    if (!route || !route.ascDef) {
+      routeHtml = '<div class="route-note">一次性功能强化，没有升华路线。</div>';
+    } else {
+      const nodes = route.baseDefs.map((bd) => {
+        const bn = ownedMap.get(bd.id) || 0;
+        const isWep = bd.kind === 'weapon';
+        let st;
+        if (ascOwned > 0) st = '已融合 ✦';
+        else if (isWep) st = bd.level === 2 ? '初始解锁' : (bn > 0 ? `武器 Lv.${bd.level}` : `Lv.${bd.level} 未解锁`);
+        else st = `已拥有 ${bn}/${bd.maxLv || 3} 层`;
+        const cls = ['rnode', ascOwned > 0 ? 'done' : ((bn > 0 || (isWep && bd.level === 2)) ? 'owned' : ''), bd.id === id ? 'sel' : ''].join(' ');
+        return `<div class="${cls}"><span class="rni">${bd.icon}</span><span class="rnb"><b>${bd.name}</b><i>${st}</i></span></div>`;
+      }).join('<span class="rarrow">›</span>');
+      const asc = route.ascDef;
+      const ascCls = ['rnode', 'asc', ascOwned > 0 ? 'owned' : '', def.kind === 'ascend' ? 'sel' : ''].join(' ');
+      const ascSt = ascOwned > 0 ? `升华 Lv.${ascOwned}/${asc.maxLv}` : '未解锁 · 满级自动融合';
+      routeHtml = `<div class="route-flow">${nodes}<span class="rarrow fuse">⚡融合›</span><div class="${ascCls}"><span class="rni">${asc.icon}</span><span class="rnb"><b>${asc.name}</b><i>${ascSt}</i></span></div></div>
+        <div class="route-note">任意一张同系基础卡满级（属性/特殊 3 层，武器 Lv.5）时，会自动与同系其他强化融合为升华卡：直接获得全系满级基准效果；之后升华卡会持续出现在升级选项中，最高可升至 Lv.${asc.maxLv}。</div>`;
+    }
+    let pips = '';
+    if (def.kind !== 'weapon') {
+      const maxLv = def.maxLv || 3;
+      const curLv = owned;
+      for (let i = 1; i <= maxLv; i++) pips += `<span class="pip ${i <= curLv ? 'on' : ''}"></span>`;
+    }
+    const rarName = (RARITY[def.rarity] && RARITY[def.rarity].name) || '';
+    box.innerHTML = `
+      <div class="detail-head">
+        <div class="detail-icon ${def.rarity}">${def.icon}</div>
+        <div class="detail-title">
+          <div class="detail-name ${def.rarity}">${def.name}</div>
+          <div class="detail-sub"><span class="dtag ${def.rarity}">${rarName}</span><span class="dtag">${cardTagline(def)}</span><span class="dlevel">${levelText(def, owned)}</span></div>
+          ${pips ? `<div class="pips">${pips}</div>` : ''}
+        </div>
+      </div>
+      <div class="detail-desc">${def.desc}</div>
+      <div class="detail-section">升华路线</div>
+      ${routeHtml}`;
+  }
+
+  function renderPauseBuffs() {
+    const owned = ui._pauseOwned || new Map();
+    const rank = { r5: 5, r4: 4, r3: 3, r2: 2, r1: 1 };
+    const entries = [...owned.entries()].filter(([id]) => UPGRADE_MAP.get(id));
+    entries.sort((a, b) => {
+      const da = UPGRADE_MAP.get(a[0]), db = UPGRADE_MAP.get(b[0]);
+      return (rank[db.rarity] - rank[da.rarity]) || da.name.localeCompare(db.name, 'zh');
+    });
+    el.pauseBuffs.innerHTML = entries.map(([id, n]) => {
+      const def = UPGRADE_MAP.get(id);
+      return `<button class="pause-buff ${def.rarity}" data-buff="${id}">
+        <span class="pbi">${def.icon}</span>
+        <span class="pbn">${def.name}</span>
+        <span class="pbl">${levelText(def, n)}</span>
+      </button>`;
+    }).join('') || '<div class="detail-empty">暂无强化</div>';
+    let total = 0;
+    for (const [, n] of owned) total += n;
+    if (el.pauseBuffTotal) el.pauseBuffTotal.textContent = `共 ${total} 层 · ${owned.size} 种`;
+  }
+
+  function applyPortrait(id, url) {
+    if (!url || !el.pause) return;
+    for (const node of el.pause.querySelectorAll(`[data-portrait="${id}"]`)) {
+      node.innerHTML = `<img src="${url}" alt="">`;
+    }
+  }
+
+  function ensureCodex() {
+    if (ui._codexBuilt || !el.codexGrid) return;
+    ui._codexBuilt = true;
+    el.codexGrid.innerHTML = CODEX_ENTRIES.map(({ def, boss }) => {
+      const info = enemyCodexInfo(def, boss);
+      const emoji = boss ? '💀' : (def.type === 'mech' ? '🤖' : '👾');
+      const url = getPortrait(def.id);
+      const av = url ? `<img src="${url}" alt="${def.name}">` : `<span class="cx-fallback">${emoji}</span>`;
+      return `<button class="codex-card ${boss ? 'boss' : def.type}" data-enemy="${def.id}">
+        <span class="cx-avatar" data-portrait="${def.id}">${av}</span>
+        <span class="cx-info"><b>${def.name}</b><i>${info.typeLabel} · ${info.role}</i><em>${info.unlockTxt}</em></span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderCodexDetail(id) {
+    const entry = CODEX_MAP.get(id);
+    if (!entry || !el.codexDetail) return;
+    const { def, boss } = entry;
+    const info = enemyCodexInfo(def, boss);
+    for (const n of el.codexGrid.querySelectorAll('.codex-card')) {
+      n.classList.toggle('sel', n.getAttribute('data-enemy') === id);
+    }
+    const url = getPortrait(def.id);
+    const emoji = boss ? '💀' : (def.type === 'mech' ? '🤖' : '👾');
+    const av = url ? `<img src="${url}" alt="">` : `<span class="cx-fallback big">${emoji}</span>`;
+    const skills = info.skills.map((s) => `<div class="skill"><div class="skill-name">▸ ${s.name}</div><div class="skill-desc">${s.desc}</div></div>`).join('');
+    const stats = [
+      ['生命', fmt(info.stats.hp)], ['速度', info.stats.speed.toFixed(1)],
+      ['接触伤害', info.stats.touch || '—'], ['经验', info.stats.xp],
+      ...(def.armor ? [['护甲', Math.round(def.armor * 100) + '%']] : []),
+      ...(def.shield ? [['护盾', def.shield]] : []),
+    ].map(([k, v]) => `<div class="cxs"><b>${v}</b><span>${k}</span></div>`).join('');
+    el.codexDetail.innerHTML = `
+      <div class="detail-head">
+        <div class="cx-big-avatar" data-portrait="${def.id}">${av}</div>
+        <div class="detail-title">
+          <div class="detail-name ${boss ? 'boss' : ''}">${def.name}${def.sub ? ` <small>${def.sub}</small>` : ''}</div>
+          <div class="detail-sub"><span class="dtag">${info.typeLabel}</span><span class="dtag">${info.role}</span><span class="dlevel">${info.unlockTxt}</span></div>
+        </div>
+      </div>
+      <div class="cx-stats">${stats}</div>
+      <div class="detail-section">技能说明</div>
+      <div class="skill-list">${skills}</div>`;
   }
 
   const ui = {
@@ -158,7 +299,7 @@ export function createUI() {
           const def = UPGRADE_MAP.get(id);
           if (!def) return '';
           const n = run.upgrades.get(id);
-          return `<div class="buff-ico ${def.rarity}" title="${def.name} ×${n}">${def.icon}<span class="n">${n}</span></div>`;
+          return `<div class="buff-ico ${def.rarity}" data-buff="${id}" title="${def.name}（${def.desc}）— 点击查看详情">${def.icon}<span class="n">${n}</span></div>`;
         }).join('');
         let total = 0;
         for (const id of owned) total += run.upgrades.get(id) || 0;
@@ -177,9 +318,17 @@ export function createUI() {
         const div = document.createElement('div');
         div.className = `card ${def.rarity}`;
         const ownedN = ownedGetter ? ownedGetter(def.id) || 0 : 0;
-        const stackTxt = ownedN > 0
-          ? `已有 <b>${ownedN}</b> 层`
-          : (def.kind === 'weapon' ? '武器解锁' : '可叠加');
+        let stackTxt;
+        if (def.kind === 'ascend') {
+          stackTxt = ownedN > 0 ? `升华 <b>${ownedN}</b> / ${def.maxLv} 级` : `升华卡 · 最高 Lv.${def.maxLv}`;
+        } else if (def.kind === 'weapon') {
+          stackTxt = ownedN > 0 ? `升级至 Lv.${def.level}（当前 Lv.${def.level - 1}）` : `解锁 Lv.${def.level}`;
+        } else if (ownedN > 0) {
+          const maxLv = def.maxLv || 3;
+          stackTxt = `已有 <b>${ownedN}</b> / ${maxLv} 层` + (def.ascendable && ownedN >= maxLv - 1 ? ' · <b>下一张满级升华</b>' : '');
+        } else {
+          stackTxt = def.ascendable ? `可叠加 · 满级(${def.maxLv || 3}层)自动升华` : '功能强化';
+        }
         div.innerHTML = `
           <div class="key">${i + 1}</div>
           <div class="rar">${RARITY[def.rarity].name}</div>
@@ -201,7 +350,48 @@ export function createUI() {
 
     showPause(upgrades) {
       el.pause.classList.remove('hidden');
-      el.pauseBuffs.innerHTML = buffChips(upgrades);
+      ui._pauseOwned = new Map(upgrades);
+      ui._pauseTab = 'buffs';
+      const ownedIds = [...ui._pauseOwned.keys()];
+      ui._pauseSelBuff = ownedIds.length ? ownedIds[0] : null;
+      ui._pauseSelCodex = null;
+      renderPauseBuffs();
+      ui.setPauseTab('buffs', true);
+      if (el.pauseBuffDetail) el.pauseBuffDetail.innerHTML = '<div class="detail-empty">点击左侧强化图标<br>查看等级、详细说明与升华路线</div>';
+      if (el.codexDetail && !ui._pauseSelCodex) el.codexDetail.innerHTML = '<div class="detail-empty">点击左侧敌人<br>查看技能详细说明与属性</div>';
+    },
+
+    /** 切换暂停页签: 'buffs' | 'codex' */
+    setPauseTab(tab, silent) {
+      ui._pauseTab = tab;
+      if (el.pauseTabBuffs) el.pauseTabBuffs.classList.toggle('active', tab === 'buffs');
+      if (el.pauseTabCodex) el.pauseTabCodex.classList.toggle('active', tab === 'codex');
+      if (el.pauseBuffsPane) el.pauseBuffsPane.classList.toggle('hidden', tab !== 'buffs');
+      if (el.pauseCodexPane) el.pauseCodexPane.classList.toggle('hidden', tab !== 'codex');
+      if (tab === 'codex') {
+        ensureCodex();
+        // 分批渲染真实模型头像, 完成后自动填入网格与详情
+        requestPortraits(CODEX_ENTRIES.map((e) => e.def), (id, url) => applyPortrait(id, url));
+      }
+    },
+
+    /** 选中并显示某个已获强化的详情 (可从 HUD 图标或暂停列表调用) */
+    selectBuff(id) {
+      ui.setPauseTab('buffs', true);
+      if (el.pauseBuffs) {
+        for (const n of el.pauseBuffs.querySelectorAll('.pause-buff')) {
+          n.classList.toggle('sel', n.getAttribute('data-buff') === id);
+        }
+        const sel = el.pauseBuffs.querySelector('.pause-buff.sel');
+        if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+      }
+      renderBuffDetail(id);
+    },
+
+    /** 选中并显示某个敌人的图鉴详情 */
+    selectCodex(id) {
+      ensureCodex();
+      renderCodexDetail(id);
     },
 
     showGameover(stats) {
@@ -268,7 +458,35 @@ export function createUI() {
 
     /** 注入当前强化层数查询 (升级卡显示"已有 N 层") */
     setUpgradesGetter(fn) { ownedGetter = fn; },
+    onBuffIconClick: null, // HUD 强化图标点击回调 (由 main 注入: 暂停并打开详情)
   };
+
+  // ---------------- 暂停界面事件绑定 ----------------
+  if (el.pauseTabBuffs) el.pauseTabBuffs.addEventListener('click', () => ui.setPauseTab('buffs'));
+  if (el.pauseTabCodex) el.pauseTabCodex.addEventListener('click', () => ui.setPauseTab('codex'));
+  if (el.pauseBuffs) el.pauseBuffs.addEventListener('click', (ev) => {
+    const node = ev.target.closest ? ev.target.closest('[data-buff]') : null;
+    if (!node) return;
+    const id = node.getAttribute('data-buff');
+    ui._pauseSelBuff = id;
+    for (const n of el.pauseBuffs.querySelectorAll('.pause-buff')) {
+      n.classList.toggle('sel', n.getAttribute('data-buff') === id);
+    }
+    renderBuffDetail(id);
+  });
+  if (el.codexGrid) el.codexGrid.addEventListener('click', (ev) => {
+    const node = ev.target.closest ? ev.target.closest('[data-enemy]') : null;
+    if (!node) return;
+    const id = node.getAttribute('data-enemy');
+    ui._pauseSelCodex = id;
+    renderCodexDetail(id);
+  });
+  if (el.buffList) el.buffList.addEventListener('click', (ev) => {
+    const node = ev.target.closest ? ev.target.closest('[data-buff]') : null;
+    if (!node) return;
+    const id = node.getAttribute('data-buff');
+    if (ui.onBuffIconClick) ui.onBuffIconClick(id);
+  });
 
   return ui;
 }

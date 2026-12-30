@@ -3,7 +3,13 @@
 // ============================================================
 import { weightedPick, randInt } from './util.js';
 
-export const RARITY = { r1: { name: '普通', w: 100 }, r2: { name: '稀有', w: 45 }, r3: { name: '史诗', w: 16 }, r4: { name: '传说', w: 4 } };
+export const RARITY = {
+  r1: { name: '普通', w: 100 },
+  r2: { name: '稀有', w: 45 },
+  r3: { name: '史诗', w: 16 },
+  r4: { name: '传说', w: 4 },
+  r5: { name: '升华', w: 80 },
+};
 
 // 基础属性表 (每次 recompute 从头应用)
 export const BASE_STATS = {
@@ -22,6 +28,8 @@ export const BASE_STATS = {
   revive: 0,
   // 武器等级
   wep: { cannon: 1, mg: 0, missile: 0, laser: 0, chain: 0, drone: 0, mine: 0, flamer: 0, tesla: 0, mortar: 0, nova: 0 },
+  // 武器升华等级 (满级武器融合升华后继续升级, 0..5)
+  wepAsc: { cannon: 0, mg: 0, missile: 0, laser: 0, chain: 0, drone: 0, mine: 0, flamer: 0, tesla: 0, mortar: 0, nova: 0 },
 };
 
 export const UPGRADE_DEFS = [];
@@ -151,72 +159,162 @@ statCard('reroll1', '数据重抽 I', '🎲', 'r2', '每局额外重抽 +1', (s)
 statCard('reroll2', '数据重抽 II', '🎲', 'r3', '每局额外重抽 +2（可叠加 I）', (s) => { s.rerolls += 1; });
 statCard('refine', '碎片精炼', '💎', 'r3', '碎片价值 +25%', (s) => { s.xpGain *= 1.25; });
 
-// ---------- E. 传说/特殊 13 张 ----------
+// ---------- E. 传说/特殊 13 张 (可叠加 3 层, 满级自动升华) ----------
 card({
   id: 'burn', kind: 'special', name: '燃烧弹头', icon: '🔥', rarity: 'r3',
-  desc: '所有伤害附带燃烧：6/秒，持续 3 秒',
-  apply: (s) => { s.burnOnHit = 6; },
+  desc: '所有伤害附带燃烧：6/秒，持续 3 秒（可叠加）',
+  apply: (s) => { s.burnOnHit = (s.burnOnHit || 0) + 6; },
 });
 card({
   id: 'freeze', kind: 'special', name: '冷冻弹头', icon: '❄️', rarity: 'r3',
-  desc: '所有伤害附带减速 25%，持续 1.2 秒',
-  apply: (s) => { s.slowOnHit = 0.25; },
+  desc: '所有伤害附带减速 25%，持续 1.2 秒（可叠加）',
+  apply: (s) => { s.slowOnHit = Math.min(0.6, (s.slowOnHit || 0) + 0.25); },
 });
 card({
   id: 'chain', kind: 'special', name: '电磁弹头', icon: '🌩️', rarity: 'r3',
-  desc: '主炮命中时触发 2 次连锁闪电',
-  apply: (s) => { s.chainOnHit = 2; },
+  desc: '主炮命中时触发 2 次连锁闪电（可叠加）',
+  apply: (s) => { s.chainOnHit = (s.chainOnHit || 0) + 2; },
 });
 card({
   id: 'execute', kind: 'special', name: '处决协议', icon: '🗡️', rarity: 'r4',
-  desc: '生命低于 18% 的非 Boss 敌人直接处决',
-  apply: (s) => { s.execute = true; },
+  desc: '生命低于 18% 的非 Boss 敌人直接处决（可叠加提高阈值）',
+  apply: (s) => { s.execute = true; s.executePct = Math.min(0.32, (s.executePct || 0.08) + 0.10); },
 });
 card({
   id: 'killboom', kind: 'special', name: '连锁引爆', icon: '💥', rarity: 'r4',
-  desc: '击杀产生半径 2.5 的爆炸',
-  apply: (s) => { s.killExplode = true; },
+  desc: '击杀产生半径 2.5 的爆炸（可叠加扩大）',
+  apply: (s) => { s.killExplode = true; s.killExplodeR = (s.killExplodeR || 1.9) + 0.6; },
 });
 card({
   id: 'vampdrive', kind: 'special', name: '吸血鬼引擎', icon: '🦇', rarity: 'r4',
-  desc: '击杀回复 2 生命，速度 +5%',
+  desc: '击杀回复 2 生命，速度 +5%（可叠加）',
   apply: (s) => { s.lifesteal += 2; s.speed *= 1.05; },
 });
 card({
   id: 'deathnova', kind: 'special', name: '死亡新星', icon: '☄️', rarity: 'r4',
-  desc: '受伤时释放新星（冷却 6 秒）',
-  apply: (s) => { s.deathNova = true; },
+  desc: '受伤时释放新星（冷却 6 秒，可叠加缩短）',
+  apply: (s) => { s.deathNova = true; s.deathNovaCd = Math.max(3, (s.deathNovaCd || 9) - 3); },
 });
 card({
   id: 'blackhole', kind: 'special', name: '黑洞发生器', icon: '🕳️', rarity: 'r4',
-  desc: '每 12 秒在敌群中生成黑洞：牵引 + 持续伤害',
-  apply: (s) => { s.blackhole = true; },
+  desc: '每 12 秒在敌群中生成黑洞：牵引 + 持续伤害（可叠加缩短）',
+  apply: (s) => { s.blackhole = true; s.blackholeCd = Math.max(6, (s.blackholeCd || 16) - 4); },
 });
 card({
   id: 'timewarp', kind: 'special', name: '时间缓流', icon: '⏳', rarity: 'r3',
-  desc: '敌人移动与攻击速度 -12%',
-  apply: (s) => { s.timeWarp = true; },
+  desc: '敌人移动与攻击速度 -12%（可叠加）',
+  apply: (s) => { s.timeWarp = true; s.timeWarpF = Math.max(0.6, (s.timeWarpF || 1) - 0.12); },
 });
 card({
   id: 'goldarmor', kind: 'special', name: '黄金装甲', icon: '🏅', rarity: 'r4',
-  desc: '碎片价值 +40%，护甲 +10%',
+  desc: '碎片价值 +40%，护甲 +10%（可叠加）',
   apply: (s) => { s.xpGain *= 1.4; s.armor = Math.min(0.75, s.armor + 0.10); },
 });
 card({
   id: 'reflect', kind: 'special', name: '弹幕反射', icon: '🔁', rarity: 'r4',
-  desc: '主炮爆炸清除范围内敌弹，25% 敌弹被反弹',
-  apply: (s) => { s.reflect = true; },
+  desc: '主炮爆炸清除范围内敌弹，25% 敌弹被反弹（可叠加提高反弹率）',
+  apply: (s) => { s.reflect = true; s.reflectChance = Math.min(0.6, (s.reflectChance || 0.1) + 0.15); },
 });
 card({
   id: 'frenzy', kind: 'special', name: '狂暴协议', icon: '😤', rarity: 'r4',
-  desc: '生命低于 40% 时射速 +50%',
-  apply: (s) => { s.frenzy = true; },
+  desc: '生命低于 40% 时射速 +50%（可叠加提高）',
+  apply: (s) => { s.frenzy = true; s.frenzyBonus = (s.frenzyBonus || 0.25) + 0.25; },
 });
 card({
   id: 'shieldnova', kind: 'special', name: '超载护盾', icon: '🔮', rarity: 'r3',
-  desc: '护盾破碎时释放冲击新星',
-  apply: (s) => { s.shieldNova = true; },
+  desc: '护盾破碎时释放冲击新星（可叠加扩大）',
+  apply: (s) => { s.shieldNova = true; s.shieldNovaR = (s.shieldNovaR || 0.6) + 0.6; },
 });
+
+// ---------------- 卡牌分组 / 满级 / 升华 ----------------
+// 不属于升华体系的卡牌 (一次性功能卡)
+const ASC_EXCLUDE = new Set(['repair_kit', 'revive']);
+for (const def of UPGRADE_DEFS) {
+  if (def.kind === 'weapon') {
+    def.family = 'w_' + def.weapon;
+    def.maxLv = 1;
+    def.ascendable = def.level === 5; // 武器升到 5 级卡时触发整系升华
+  } else if (def.kind === 'stat') {
+    def.family = def.id.replace(/[0-9]+$/, ''); // dmg1/dmg2/dmg3 → 同一系 dmg
+    def.maxLv = def.id === 'revive' ? 1 : 3;
+    def.ascendable = !ASC_EXCLUDE.has(def.id);
+  } else {
+    def.family = def.id;
+    def.maxLv = 3;
+    def.ascendable = true;
+  }
+}
+
+// 升华卡定义: family -> [名称, 图标, 描述, 每级额外效果, maxLv?, baseKind?]
+// 升华后基础卡被融合回收, 升华卡自身可继续升到 maxLv 级; 基准效果 = 该系全部基础卡满级
+const ASC_META = {
+  // ----- 属性系 -----
+  dmg: ['高能装药', '🧨', '升华：全武器伤害每级 +14%', (s) => { s.damage *= 1.14; }],
+  rate: ['自动装弹机', '⚙️', '升华：全武器射速每级 +8%', (s) => { s.fireRate *= 1.08; }],
+  cd: ['超频核心', '🔋', '升华：武器冷却每级 -6%', (s) => { s.cooldown *= 0.94; }],
+  crit: ['精密瞄具', '🎯', '升华：暴击率每级 +5%', (s) => { s.crit += 0.05; }],
+  critm: ['致命打击', '💢', '升华：暴击伤害每级 +30%', (s) => { s.critMult += 0.30; }],
+  area: ['扩爆装药', '🎆', '升华：爆炸范围每级 +10%，弹体更大、带拖尾', (s) => { s.area *= 1.10; }],
+  pspd: ['涡轮增压', '💨', '升华：弹速每级 +8%', (s) => { s.projSpeed *= 1.08; }],
+  pierce: ['穿甲弹芯', '➡️', '升华：弹药穿透每级 +1', (s) => { s.pierce += 1; }],
+  multi: ['多重装填', '🔲', '升华：主炮每级额外 +1 发弹药', (s) => { s.multishot += 1; }, 3],
+  hp: ['复合装甲', '🛡️', '升华：最大生命每级 +50', (s) => { s.maxHp += 50; }],
+  armor: ['反应装甲', '🟥', '升华：受到伤害每级 -3%', (s) => { s.armor = Math.min(0.8, s.armor + 0.03); }],
+  regen: ['纳米修复', '🩹', '升华：生命回复每级 +2.5/s', (s) => { s.regen += 2.5; }],
+  shield: ['能量护盾', '🔵', '升华：护盾上限 +35、回复 +4/s 每级', (s) => { s.shieldMax += 35; s.shieldRegen += 4; }],
+  lifes: ['嗜血回路', '🩸', '升华：击杀回复每级 +2.5 生命', (s) => { s.lifesteal += 2.5; }],
+  thorn: ['荆棘装甲', '🌵', '升华：接触反伤每级 +12%', (s) => { s.thorns += 0.12; }],
+  spd: ['涡轮引擎', '🏎️', '升华：移动速度每级 +5%', (s) => { s.speed *= 1.05; }],
+  accel: ['履带强化', '🔩', '升华：加速 +15%、转向 +12% 每级', (s) => { s.accel *= 1.15; s.turnRate *= 1.12; }],
+  pickup: ['磁力吸取', '🧲', '升华：拾取范围每级 +18%', (s) => { s.pickup *= 1.18; }],
+  xp: ['学习芯片', '🧠', '升华：经验获取每级 +15%', (s) => { s.xpGain *= 1.15; }],
+  refine: ['碎片精炼', '💎', '升华：碎片价值每级 +20%', (s) => { s.xpGain *= 1.20; }],
+  luck: ['幸运硬币', '🍀', '升华：幸运每级 +1，高阶卡概率提升', (s) => { s.luck += 1; }],
+  reroll: ['数据重抽', '🎲', '升华：每局重抽次数每级 +1', (s) => { s.rerolls += 1; }, 3],
+  // ----- 武器系 (基准为武器 Lv5, 升华后武器等级继续提供额外强化) -----
+  w_cannon: ['主炮', '💥', '升华：主炮伤害每级 +22%、爆炸范围 +10%，弹体更大更炽热', (s) => { s.wepAsc.cannon += 1; }, 5, 'weapon'],
+  w_mg: ['机枪', '🔫', '升华：机枪伤害每级 +15%、射速 +15%，2 级起穿透 +1', (s) => { s.wepAsc.mg += 1; }, 5, 'weapon'],
+  w_missile: ['导弹', '🚀', '升华：导弹伤害每级 +20%，每 2 级 +1 枚，转向更快', (s) => { s.wepAsc.missile += 1; }, 5, 'weapon'],
+  w_laser: ['激光', '🔆', '升华：激光伤害每级 +15%、宽度 +12%、持续 +0.04s', (s) => { s.wepAsc.laser += 1; }, 5, 'weapon'],
+  w_chain: ['闪电链', '⚡', '升华：跳跃目标每级 +1、伤害 +18%', (s) => { s.wepAsc.chain += 1; }, 5, 'weapon'],
+  w_drone: ['无人机', '🤖', '升华：无人机伤害 +18%、射速 +12% 每级，每 2 级 +1 架', (s) => { s.wepAsc.drone += 1; }, 5, 'weapon'],
+  w_mine: ['地雷', '💣', '升华：地雷伤害 +20%、范围 +8%、布雷加速 10% 每级', (s) => { s.wepAsc.mine += 1; }, 5, 'weapon'],
+  w_flamer: ['喷火器', '🔥', '升华：喷火伤害 +18%、射程 +8% 每级', (s) => { s.wepAsc.flamer += 1; }, 5, 'weapon'],
+  w_tesla: ['特斯拉', '🌀', '升华：特斯拉伤害 +18%、范围 +8%、频率 +12% 每级', (s) => { s.wepAsc.tesla += 1; }, 5, 'weapon'],
+  w_mortar: ['迫击炮', '🎯', '升华：迫击炮伤害 +20%，每 2 级 +1 发，范围 +8%', (s) => { s.wepAsc.mortar += 1; }, 5, 'weapon'],
+  w_nova: ['新星', '💫', '升华：新星伤害 +18%、半径 +8%、冷却 -5% 每级', (s) => { s.wepAsc.nova += 1; }, 5, 'weapon'],
+  // ----- 特殊模块 -----
+  burn: ['燃烧弹头', '🔥', '升华：燃烧每级 +12/秒，炮弹化为烈焰', (s) => { s.burnOnHit += 12; }],
+  freeze: ['冷冻弹头', '❄️', '升华：减速每级 +8%，炮弹化为寒冰', (s) => { s.slowOnHit = Math.min(0.85, (s.slowOnHit || 0) + 0.08); }],
+  chain: ['电磁弹头', '🌩️', '升华：连锁闪电跳跃每级 +3，炮弹缠绕电弧', (s) => { s.chainOnHit += 3; }],
+  execute: ['处决协议', '🗡️', '升华：处决阈值每级 +4%', (s) => { s.executePct = Math.min(0.4, s.executePct + 0.04); }],
+  killboom: ['连锁引爆', '💥', '升华：击杀爆炸半径每级 +1.2', (s) => { s.killExplodeR += 1.2; }],
+  vampdrive: ['吸血鬼引擎', '🦇', '升华：击杀回复 +3 生命、速度 +4% 每级', (s) => { s.lifesteal += 3; s.speed *= 1.04; }],
+  deathnova: ['死亡新星', '☄️', '升华：死亡新星冷却每级 -1 秒', (s) => { s.deathNovaCd = Math.max(1.5, s.deathNovaCd - 1); }],
+  blackhole: ['黑洞发生器', '🕳️', '升华：黑洞冷却每级 -1.5 秒', (s) => { s.blackholeCd = Math.max(3, s.blackholeCd - 1.5); }],
+  timewarp: ['时间缓流', '⏳', '升华：时间减速每级再 -5%', (s) => { s.timeWarpF = Math.max(0.4, s.timeWarpF - 0.05); }],
+  goldarmor: ['黄金装甲', '🏅', '升华：碎片价值 +25%、护甲 +3% 每级', (s) => { s.xpGain *= 1.25; s.armor = Math.min(0.8, s.armor + 0.03); }],
+  reflect: ['弹幕反射', '🔁', '升华：反弹率每级 +8%', (s) => { s.reflectChance = Math.min(0.8, s.reflectChance + 0.08); }],
+  frenzy: ['狂暴协议', '😤', '升华：低血量射速加成每级再 +35%', (s) => { s.frenzyBonus += 0.35; }],
+  shieldnova: ['超载护盾', '🔮', '升华：护盾破碎新星范围每级 +0.8', (s) => { s.shieldNovaR += 0.8; }],
+};
+
+export const ASCEND_DEFS = [];
+export const ASC_MAP = new Map();
+for (const [family, meta] of Object.entries(ASC_META)) {
+  const [name, icon, desc, applyAsc, maxLv = 5, baseKind] = meta;
+  const baseIds = [];
+  for (const d of UPGRADE_DEFS) if (d.kind !== 'ascend' && d.family === family) baseIds.push(d.id);
+  if (!baseIds.length) continue;
+  const def = {
+    id: 'asc_' + family, kind: 'ascend', family, baseIds, baseKind: baseKind || 'stat',
+    name: `${name} · 升华`, shortName: name, icon, rarity: 'r5',
+    maxLv, desc: `${desc}（可升至 Lv.${maxLv}）`, applyAsc,
+  };
+  ASCEND_DEFS.push(def);
+  UPGRADE_DEFS.push(def);
+  ASC_MAP.set(def.id, def);
+}
 
 // ---------------- 属性重算 ----------------
 export function recomputeStats(owned) {
@@ -224,6 +322,21 @@ export function recomputeStats(owned) {
   for (const [id, count] of owned) {
     const def = UPGRADE_MAP.get(id);
     if (!def) continue;
+    if (def.kind === 'ascend') {
+      // 升华卡: 基准 = 该系全部基础卡满级效果, 再按升华等级叠加额外强化
+      for (const bid of def.baseIds) {
+        const bdef = UPGRADE_MAP.get(bid);
+        if (!bdef) continue;
+        if (bdef.kind === 'weapon') {
+          s.wep[bdef.weapon] = Math.max(s.wep[bdef.weapon], bdef.level);
+        } else {
+          const lv = bdef.maxLv || 1;
+          for (let i = 0; i < lv; i++) bdef.apply(s);
+        }
+      }
+      for (let i = 0; i < count; i++) def.applyAsc(s, i + 1);
+      continue;
+    }
     for (let i = 0; i < count; i++) {
       if (def.kind === 'weapon') {
         s.wep[def.weapon] = Math.max(s.wep[def.weapon], def.level);
@@ -240,6 +353,7 @@ export function recomputeStats(owned) {
   s.cooldown = Math.max(0.4, s.cooldown);
   s.speed = Math.min(12, s.speed);
   s.revive = Math.min(1, s.revive);
+  for (const w in s.wepAsc) s.wepAsc[w] = Math.min(5, s.wepAsc[w] || 0);
   return s;
 }
 
@@ -248,34 +362,62 @@ export const UPGRADE_MAP = new Map(UPGRADE_DEFS.map((u) => [u.id, u]));
 // ---------------- 抽卡 ----------------
 export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
   const chest = !!opts.chest; // 宝箱模式: 必出稀有以上, 不受 90 秒传说门槛限制
+  const luck = (run && run.stats) ? run.stats.luck : 0;
+  const now = run ? (run.run ? run.run.time : 0) : 0;
+  const t = Math.max(0, now);
+
+  // 已升华的系: 基础卡不再出现, 只出现升华卡继续升级
+  const ascended = new Set();
+  for (const [id] of owned) {
+    const def = UPGRADE_MAP.get(id);
+    if (def && def.kind === 'ascend') ascended.add(def.family);
+  }
   const avail = [];
+  // 已拥有的升华卡 (未满级时直接作为可选卡牌, 继续升级)
+  for (const def of ASCEND_DEFS) {
+    const count = owned.get(def.id) || 0;
+    if (count > 0 && count < def.maxLv) avail.push(def);
+  }
   for (const def of UPGRADE_DEFS) {
+    if (def.kind === 'ascend') continue;
+    if (def.family && ascended.has(def.family)) continue;
     if (def.kind === 'weapon') {
       const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
       const has = def.level === 2 ? true : !!cur;
       if (!has) avail.push(def);
     } else {
       const count = owned.get(def.id) || 0;
-      if (def.id === 'revive' && count > 0) continue;
-      if (def.id === 'repair_kit' && count >= 3) continue;
-      if (count >= 3 && def.rarity !== 'r1') continue;
+      if (count >= (def.maxLv || 3)) continue; // 满级 (或已升华) 的卡不再出现
       avail.push(def);
     }
   }
-  // 幸运: 提升 r2/r3/r4 权重
-  const luck = (run && run.stats) ? run.stats.luck : 0;
-  const now = run ? run.run.time : 0;
+
+  // 稀有度权重: 时间越往后, 史诗/传说/升华等高强度卡出现概率越高
+  const late = Math.min(1, t / 540); // 9 分钟拉满
+  const lateW = {
+    r1: 100 - 68 * late,
+    r2: 45 + 15 * late,
+    r3: 16 + 42 * late,
+    r4: 4 + 34 * late,
+    r5: 70 + 45 * late,
+  };
+  const luckMul = {
+    r1: 1,
+    r2: 1 + 0.25 * luck,
+    r3: 1 + 0.35 * luck,
+    r4: 1 + 0.5 * luck,
+    r5: 1 + 0.35 * luck,
+  };
   const weighted = avail.map((d) => {
-    let w = RARITY[d.rarity].w;
-    if (d.rarity === 'r2') w *= 1 + 0.25 * luck;
-    if (d.rarity === 'r3') w *= 1 + 0.35 * luck;
-    if (d.rarity === 'r4') w *= 1 + 0.5 * luck;
-    if (d.rarity === 'r4' && now < 90) w = 0;
+    const r = d.rarity;
+    let w = lateW[r] * luckMul[r];
+    if (r === 'r4' && t < 90) w = 0; // 传说卡 90 秒后解锁
     if (chest) {
-      if (d.rarity === 'r1') w = 0;
-      else if (d.rarity === 'r2') w = 40;
-      else if (d.rarity === 'r3') w = 55;
-      else w = 28 * (1 + 0.4 * luck);
+      if (r === 'r1') w = 0;
+      else if (r === 'r2') w = 40 + 10 * late;
+      else if (r === 'r3') w = 55 + 35 * late;
+      else if (r === 'r4') w = (28 + 42 * late) * (1 + 0.4 * luck);
+      else w = 65 + 55 * late;
     }
     return { d, w };
   }).filter((x) => x.w > 0);
@@ -311,4 +453,18 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
 export function xpNeed(level) {
   // 前期升级极快 (1 级仅需 1 点经验, 2 级 3 点), 之后随等级平滑增长
   return Math.max(1, Math.floor(1.1 * (level - 1) * (level - 1) + 1.2 * level));
+}
+
+/** 查询某张卡所属的升华路线: { family, baseDefs, ascDef } */
+export function getAscendRoute(id) {
+  const def = UPGRADE_MAP.get(id);
+  if (!def) return null;
+  if (def.kind === 'ascend') {
+    const baseDefs = def.baseIds.map((bid) => UPGRADE_MAP.get(bid)).filter(Boolean);
+    return { family: def.family, baseDefs, ascDef: def };
+  }
+  const ascDef = def.family ? ASC_MAP.get('asc_' + def.family) : null;
+  if (!ascDef) return { family: def.family, baseDefs: [def], ascDef: null };
+  const baseDefs = ascDef.baseIds.map((bid) => UPGRADE_MAP.get(bid)).filter(Boolean);
+  return { family: def.family, baseDefs, ascDef };
 }

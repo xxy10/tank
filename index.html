@@ -64,9 +64,9 @@
       <p class="menu-sub">驾驶主角坦克，在废土防线迎击从四面八方涌来的变异怪物与失控机械。<br>击杀掉落碎片，拾取升级，构筑属于你的百种强化流派。</p>
       <div class="menu-feats">
         <div class="feat"><span>🧟</span><b>30 种敌人</b><i>怪物 · 机械 · 精英 · 4 大 BOSS</i></div>
-        <div class="feat"><span>🧬</span><b>128 种强化</b><i>武器 · 属性 · 生存 · 传说</i></div>
+        <div class="feat"><span>🧬</span><b>128+ 升华强化</b><i>武器 · 属性 · 满级融合升华</i></div>
         <div class="feat"><span>💥</span><b>11 种武器</b><i>主炮 · 导弹 · 激光 · 闪电链…</i></div>
-        <div class="feat"><span>♾</span><b>无尽增压</b><i>敌潮与难度持续攀升</i></div>
+        <div class="feat"><span>♾</span><b>无尽增压</b><i>敌潮与难度持续攀升 · 图鉴可查</i></div>
       </div>
       <div class="menu-controls">
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div>
@@ -98,11 +98,42 @@
   <!-- ====================== 暂停 ====================== -->
   <div id="pause" class="overlay hidden">
     <div class="pause-inner">
-      <h2>⏸ 暂停</h2>
-      <div class="pause-buffs-wrap">
-        <div class="pause-title">当前构筑</div>
-        <div id="pause-buffs"></div>
+      <div class="pause-head">
+        <h2>⏸ 暂停</h2>
+        <div class="pause-tabs">
+          <button id="pause-tab-buffs" class="ptab active">🧬 已获强化</button>
+          <button id="pause-tab-codex" class="ptab">👾 敌人图鉴</button>
+        </div>
       </div>
+
+      <div id="pause-buffs-pane" class="pause-pane">
+        <div class="pause-split">
+          <div class="pause-left">
+            <div class="pause-title">当前构筑 <span id="pause-buff-total" class="dim"></span></div>
+            <div id="pause-buffs"></div>
+          </div>
+          <div class="pause-right">
+            <div id="pause-buff-detail" class="detail-box">
+              <div class="detail-empty">点击左侧强化图标<br>查看等级、详细说明与升华路线</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="pause-codex-pane" class="pause-pane hidden">
+        <div class="pause-split">
+          <div class="pause-left">
+            <div class="pause-title">敌人图鉴 <span class="dim">34 种 · 模型头像为实时渲染</span></div>
+            <div id="codex-grid"></div>
+          </div>
+          <div class="pause-right">
+            <div id="codex-detail" class="detail-box">
+              <div class="detail-empty">点击左侧敌人<br>查看技能详细说明与属性</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="pause-btns">
         <button id="btn-resume" class="btn-primary">继续作战</button>
         <button id="btn-restart-pause" class="btn-ghost">放弃并重新开始</button>
