@@ -2,7 +2,7 @@
 // game.js — 状态机 / 玩家 / 生成器 / Boss / 升级流程
 // ============================================================
 import * as THREE from 'three';
-import { ENEMY_DEFS, BOSS_DEFS, difficultyAt, waveLabel } from './enemyDefs.js';
+import { ENEMY_DEFS, BOSS_DEFS, difficultyAt, waveLabel, SPAWN_BATCH_MAX } from './enemyDefs.js';
 import { BASE_STATS, recomputeStats, drawThree, xpNeed } from './upgrades.js';
 import { sfx } from './audio.js';
 import { clamp, rand, dist2, TAU } from './util.js';
@@ -152,7 +152,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
    */
   function dynamicDiff() {
     const t = G.run.time;
-    const d = difficultyAt(t);
+    // 刷怪数量/频率随时间和玩家等级共同提升 (血量只随时间与输出系数变化)
+    const d = difficultyAt(t, G.run.level || 1);
     const early = 0.6 + 0.4 * clamp(t / 45, 0, 1);
     const power = clamp(G._powerFactor || 1, 1, POWER_FACTOR_MAX);
     return { ...d, hpS: d.hpS * early * power };
@@ -435,7 +436,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     R.spawnTimer -= dt;
     if (R.spawnTimer <= 0) {
       R.spawnTimer = R.diff.interval;
-      const n = Math.min(8, R.diff.batch + (Math.random() < 0.3 ? 1 : 0));
+      const n = Math.min(SPAWN_BATCH_MAX, R.diff.batch + (Math.random() < 0.3 ? 1 : 0));
       const R2 = R.diff;
       for (let i = 0; i < n; i++) {
         if (enemies.aliveCount() >= R2.cap) break;

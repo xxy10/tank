@@ -89,13 +89,20 @@ export const BOSS_DEFS = [
 ];
 
 // ---------------- 难度曲线 ----------------
-export function difficultyAt(t) {
+// 刷怪上限 (随时间与玩家等级增长, 到顶后不再增加)
+export const SPAWN_CAP_MAX = 280;      // 同屏敌人数量上限
+export const SPAWN_BATCH_MAX = 10;     // 单批生成数量上限
+export const SPAWN_INTERVAL_MIN = 0.14; // 生成间隔下限 (秒)
+
+export function difficultyAt(t, level = 1) {
   const hpS = 1 + 0.010 * t + Math.pow(t / 120, 1.8) * 0.4;
   const dmgS = 1 + t / 100;
   const spdS = Math.min(1.35, 1 + t / 1200);
-  const interval = Math.max(0.14, 0.85 * Math.pow(0.78, t / 60));
-  const batch = Math.min(8, 1 + Math.floor(t / 60));
-  const cap = Math.min(260, 40 + t / 2);
+  // 刷怪节奏与同屏数量: 随时间和玩家等级逐渐提升, 各自有上限
+  const lv = Math.max(0, (level || 1) - 1);
+  const interval = Math.max(SPAWN_INTERVAL_MIN, 0.85 * Math.pow(0.78, t / 60) / (1 + Math.min(1.5, lv * 0.02)));
+  const batch = Math.min(SPAWN_BATCH_MAX, 1 + Math.floor(t / 60) + Math.floor(lv / 8));
+  const cap = Math.min(SPAWN_CAP_MAX, 40 + t / 2 + lv * 2);
   return { hpS, dmgS, spdS, interval, batch, cap, wave: Math.floor(t / 60) + 1 };
 }
 
