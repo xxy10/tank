@@ -39,6 +39,17 @@ npm run preview    # 本地预览构建产物
 
 构建产物为纯静态文件，也可直接部署到任意静态托管（Vercel / Netlify / GitHub Pages）。
 
+## 桌面版 (Windows 便携包)
+
+```bash
+python scripts/make-icon.py     # 重新生成 desktop/icon.png + icon.ico (需 Pillow)
+npm run build:win               # 一键产出 release/STEEL-STORM-win32-x64/ 与同名 zip
+```
+
+- 打包脚本 `scripts/build-windows.mjs`：从 npmmirror 下载 Electron 28 运行时（缓存于 `.tooling/cache/`，约 100MB，首次联网，之后离线可用）→ 裁剪多余语言资源 → 嵌入图标与版本信息（rcedit）→ 放入 `vite build` 的网页产物 → 生成免安装目录与 zip。
+- `desktop/` 为桌面壳：私有 `app://` 协议加载游戏、独显优先、失焦不降频、防休眠、单实例、渲染进程崩溃自动重载、F11 全屏。
+- 产物目录双击 `STEEL-STORM.exe` 即可运行，整个目录可拷贝到任意位置。
+
 ## 技术
 
 - **Three.js 0.170** 渲染：**tank.glb**（sculta DSL 建模，含可动炮塔/炮管/履带/车轮节点）
@@ -66,6 +77,8 @@ src/
 ├─ ui.js          HUD / 选牌 / 面板
 ├─ audio.js       程序化音效
 └─ util.js        数学 / 空间哈希 / 对象池
+desktop/          Electron 桌面壳 (main.js / preload.js / 图标)
+scripts/          make-icon.py 图标生成 · build-windows.mjs 桌面打包
 ```
 
 ## 调试

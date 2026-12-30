@@ -1,0 +1,10 @@
+{
+  "name": "steel-storm",
+  "productName": "STEEL STORM",
+  "version": "1.0.0",
+  "description": "钢铁狂潮 STEEL STORM — tank roguelite",
+  "main": "main.js",
+  "author": "STEEL STORM",
+  "license": "MIT",
+  "private": true
+}

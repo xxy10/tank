@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
+    "build:web": "vite build",
+    "build:win": "node scripts/build-windows.mjs",
+    "icon": "python scripts/make-icon.py",
     "preview": "vite preview --host"
   },
   "dependencies": {
