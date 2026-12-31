@@ -27,6 +27,7 @@
         <div id="shield-fill"></div>
         <span id="hp-text">100 / 100</span>
       </div>
+      <div id="dash-row"><span class="dash-ico">⚡</span><span id="dash-pips"></span><span id="dash-cd">就绪</span></div>
       <div id="weapons-row"></div>
     </div>
 
@@ -46,6 +47,8 @@
       <div id="btn-pause" title="暂停 (P)">❚❚</div>
     </div>
 
+    <div id="btn-dash" title="冲刺闪避 (空格 / 手柄 B)">⚡<b id="dash-btn-count">2</b></div>
+
     <div id="buff-pick" class="hidden" title="打开强化选牌 (B / 手柄 X)">
       <span class="bp-ico">🧬</span><span class="bp-txt">待选强化</span><b id="buff-pick-count">×0</b>
     </div>
@@ -55,7 +58,7 @@
       <div id="buffs-list"></div>
     </div>
 
-    <div id="tip-bar">WASD / 方向键 移动 &nbsp;·&nbsp; 主炮自动索敌开火 &nbsp;·&nbsp; V 切换视角 &nbsp;·&nbsp; B 待选强化 &nbsp;·&nbsp; P 暂停 &nbsp;·&nbsp; M 静音</div>
+    <div id="tip-bar">WASD / 方向键 移动 &nbsp;·&nbsp; 空格 冲刺 &nbsp;·&nbsp; 主炮自动索敌开火 &nbsp;·&nbsp; V 切换视角 &nbsp;·&nbsp; B 待选强化 &nbsp;·&nbsp; P 暂停 &nbsp;·&nbsp; M 静音</div>
     <div id="toast" class="hidden"></div>
   </div>
 
@@ -65,16 +68,16 @@
       <div class="menu-kicker">ROGUELITE · STEEL WASTELAND</div>
       <h1 class="game-title">钢铁狂潮</h1>
       <div class="game-title-en">S T E E L &nbsp; S T O R M</div>
-      <div class="menu-version" id="menu-version">v1.0.2 · 修复满屏黑块与数值精度</div>
+      <div class="menu-version" id="menu-version">v1.0.2 · 冲刺闪避 · 前期平衡优化</div>
       <p class="menu-sub">驾驶主角坦克，在废土防线迎击从四面八方涌来的变异怪物与失控机械。<br>击杀掉落碎片，拾取升级，构筑属于你的百种强化流派。</p>
       <div class="menu-feats">
         <div class="feat"><span>🧟</span><b>58 种敌人</b><i>怪物 · 机械 · 精英 · 16 大 BOSS</i></div>
-        <div class="feat"><span>🧬</span><b>184 强化卡</b><i>固定/百分比 · 全武器 · 分裂 · 升华</i></div>
+        <div class="feat"><span>🧬</span><b>195 强化卡</b><i>固定/百分比 · 全武器 · 冲刺 · 升华</i></div>
         <div class="feat"><span>💥</span><b>11 种武器</b><i>主炮 · 导弹 · 激光 · 闪电链…</i></div>
         <div class="feat"><span>♾</span><b>无尽增压</b><i>5 大生态区 · 主题敌群 · 精英叠加</i></div>
       </div>
       <div class="menu-controls">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>空格</kbd> 冲刺闪避 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div>
         <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> &nbsp;选择升级强化 &nbsp;·&nbsp; <kbd>Q</kbd> 重抽</div>
         <div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>
       </div>

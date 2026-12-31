@@ -106,6 +106,9 @@ export function createEnemySystem(world, fx, hooks) {
   function spawnSweeper(defId, pos, dx, dz, speed, life, diff) {
     const e = spawnEnemy(defId, pos, false, diff);
     if (!e) return null;
+    // 掠过集群: 血量大幅降低 (约为普通同类 45%)
+    e.hp *= 0.45;
+    e.maxHp = e.hp;
     e.sweep = { dx, dz, speed, life, t: 0 };
     e.speed = speed;
     e.cd = 999;
@@ -524,7 +527,7 @@ export function createEnemySystem(world, fx, hooks) {
           }
         } else if (dpd < 8 && e.cd <= 0) {
           e.windT = e.def.windup;
-          e.cd = 4 + rand(1.5, 0);
+          e.cd = 7 + rand(2.5, 0);
           triggerEnemyAttack(e.mesh, 'windup');
         } else {
           mvx = nx; mvz = nz;
@@ -538,7 +541,7 @@ export function createEnemySystem(world, fx, hooks) {
           e.stateT -= dt;
           // 俯冲突进倍率 1.25 (低于玩家移速), 不会突然贴脸
           mvx = nx * 1.25; mvz = nz * 1.25;
-          if (e.stateT <= 0) { e.state = 'active'; e.cd = 2.5; }
+          if (e.stateT <= 0) { e.state = 'active'; e.cd = 3.5; }
         }
       } else if (beh === 'ranged') {
         const range = e.def.ranged.range;

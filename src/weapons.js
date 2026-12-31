@@ -92,6 +92,9 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   let fr = 1; // 本帧有效射速 (含狂暴协议)
   let paint = null; // 本帧外观 (由 buildPaint 根据当前 buff 计算)
 
+  // 玩家索敌/攻击范围上限: 基础 16 米, 可被「雷达增幅」buff 提升
+  function aimRange(s) { return Math.min(40, 16 * (s.atkRange || 1)); }
+
   function targetIn(range, filter) {
     const pos = tank.root ? tank.root.position : _v.set(0, 0, 0);
     return enemies.nearest(1, pos, (e) => {
@@ -117,7 +120,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.cannon;
     const A = (s.wepAsc && s.wepAsc.cannon) || 0; // 升华等级
     const pos = tank.root.position;
-    const target = targetIn(34);
+    const target = targetIn(Math.min(34, aimRange(s)));
     if (!target) return;
     const shots = 1 + s.multishot + (L >= 4 ? 1 : 0);
     const baseDmg = 22 * (1 + 0.16 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'cannon');
@@ -166,7 +169,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.mg;
     const A = (s.wepAsc && s.wepAsc.mg) || 0;
     const pos = tank.root.position;
-    const target = targetIn(32);
+    const target = targetIn(Math.min(32, aimRange(s)));
     if (!target) return;
     const barrel = tank.mgMuzzle ? tank.mgMuzzle.getWorldPosition(_v) : pos;
     const speed = 60 * s.projSpeed;
@@ -209,9 +212,10 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const n = Math.min(7, L + Math.floor(A / 2));
     const baseDmg = 18 * (1 + 0.14 * (L - 1)) * (1 + 0.08 * A) * s.damage + flatOf(s, 'missile');
     const bay = tank.missileBay ? tank.missileBay.getWorldPosition(_v) : pos;
-    const targets = enemies.nearest(n, pos);
+    const targets = targetsIn(Math.min(32, aimRange(s)), n);
+    if (!targets.length) return;
     for (let i = 0; i < n; i++) {
-      const t = targets[i % Math.max(1, targets.length)] || targetIn(9999);
+      const t = targets[i % targets.length];
       const a = rand(TAU);
       const speed = 20;
       projectiles.spawnBullet({
@@ -238,7 +242,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (state.laserT > 0) {
       state.laserT -= dt;
       const pos = tank.root.position;
-      const target = targetIn(22);
+      const target = targetIn(Math.min(22, aimRange(s)));
       if (target) {
         const from = tank.getMuzzleWorld(_v);
         const dx = target.pos.x - pos.x, dz = target.pos.z - pos.z;
@@ -280,9 +284,10 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const A = (s.wepAsc && s.wepAsc.chain) || 0;
     const pos = tank.root.position;
     const n = Math.min(7, 1 + L + A);
+    const chainR = Math.min(22, 12 * (s.atkRange || 1));
     const targets = enemies.nearest(n, pos, (e) => {
       const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
-      return dx * dx + dz * dz < 12 * 12;
+      return dx * dx + dz * dz < chainR * chainR;
     });
     if (!targets.length) return;
     const baseDmg = 12 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'chain');
@@ -317,7 +322,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       state['cd_d' + i] = (state['cd_d' + i] ?? 0) - dt;
       if ((state['cd_d' + i] ?? 0) <= 0) {
         state['cd_d' + i] = dcd;
-        const t = targetIn(16);
+        const t = targetIn(Math.min(20, aimRange(s)));
         if (t) {
           const ap = predictPos(dx, dz, t, 24);
           const ddx = ap.x - dx, ddz = ap.z - dz;
@@ -449,9 +454,10 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const dmg = 26 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'mortar');
     const radius = 2.5 * (1 + 0.10 * (L - 1)) * (1 + 0.05 * A) * s.area * sizeAoe(s);
     // 目标: 敌群中心或最近敌人
-    const cluster = enemies.nearest(5, pos);
-    const cx = cluster.length ? cluster[0].pos.x : pos.x + rand(12, 4);
-    const cz = cluster.length ? cluster[0].pos.z : pos.z + rand(12, 4);
+    const cluster = targetsIn(Math.min(24, aimRange(s)), 5);
+    if (!cluster.length) return;
+    const cx = cluster[0].pos.x;
+    const cz = cluster[0].pos.z;
     for (let i = 0; i < shots; i++) {
       const tx = cx + rand(4, -4) + i * 1.2, tz = cz + rand(4, -4);
       projectiles.warnLanding(tx, tz, dmg, radius, 1.0 + Math.random() * 0.3, { owner: 'player', color: paint.mortar });

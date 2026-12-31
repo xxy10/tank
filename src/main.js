@@ -127,6 +127,11 @@ window.addEventListener('keydown', (ev) => {
     else navMove(navKey);
     return;
   }
+  if (ev.code === 'Space' || ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
+    ev.preventDefault();
+    if (!ev.repeat && game.G.state === 'playing') { resumeAudio(); game.requestDash(); }
+    return;
+  }
   if (ev.repeat) return;
   resumeAudio();
   const k = KEYMAP[ev.code];
@@ -171,6 +176,7 @@ function onGamepadButton(btn) {
     if (btn === 3) reroll();           // Y = 重抽
     return;
   }
+  if (st === 'playing' && btn === 1) { game.requestDash(); return; } // B = 冲刺闪避
   if (btn === 2) { if (game.openBuffPicker()) sfx.click(); return; } // X = 手动打开攒着的强化选牌 (战斗中)
   if (NAV_STATES.has(st)) {
     // 界面导航: 十字键/摇杆方向由 navUpdate 统一处理 (避免与这里重复走两步), A 确认, B (暂停时) 继续
@@ -440,6 +446,11 @@ document.getElementById('btn-save-quit').addEventListener('click', () => {
 document.getElementById('btn-pause').addEventListener('click', () => togglePause());
 const btnView = document.getElementById('btn-view');
 if (btnView) btnView.addEventListener('click', () => { resumeAudio(); toggleView(); });
+const btnDash = document.getElementById('btn-dash');
+if (btnDash) {
+  btnDash.addEventListener('pointerdown', (ev) => { ev.preventDefault(); ev.stopPropagation(); resumeAudio(); game.requestDash(); });
+  btnDash.addEventListener('contextmenu', (ev) => ev.preventDefault());
+}
 
 // 关页/切后台前抢存一次进度 (安卓壳的 onPause 也会先走 JS 暂停存档)
 window.addEventListener('pagehide', () => saveRun(game.G));
@@ -537,4 +548,7 @@ window.__steel = {
   models: () => enemyModelStats(),
   biome: (id) => game.debugBiome(id),   // 调试切换生态区舞台: wasteland/lava/crystal/industrial/hive
   sweep: () => game.debugSweep(),       // 立即触发一次集群掠过事件
+  dash: () => game.requestDash(),
+  dashInfo: () => game.debugDash(),
+  step: (dt) => game.update(dt || 0.016),   // 调试: 手动推进一帧游戏逻辑 (无渲染)
 };

@@ -18,6 +18,10 @@ export function createUI() {
     shieldFill: $('shield-fill'),
     hpText: $('hp-text'),
     weaponsRow: $('weapons-row'),
+    dashPips: $('dash-pips'),
+    dashCd: $('dash-cd'),
+    dashBtn: $('btn-dash'),
+    dashBtnCount: $('dash-btn-count'),
     timer: $('timer'),
     waveLabel: $('wave-label'),
     bossBar: $('boss-bar'),
@@ -275,6 +279,23 @@ export function createUI() {
       el.shieldFill.style.width = (Math.max(0, Math.min(1, shFrac)) * 100).toFixed(1) + '%';
       el.hud.classList.toggle('low-hp', hpFrac < 0.25);
 
+      // 冲刺充能/冷却显示 (HUD 充能条 + 触屏按钮)
+      const dashMax = stats.dashMax || 2;
+      const dashCh = P.dashCharges != null ? P.dashCharges : dashMax;
+      const dashR = dashCh < dashMax ? Math.max(0, P.dashCd || 0).toFixed(1) : '';
+      const dashKey = dashCh + '/' + dashMax + '/' + dashR;
+      if (ui._dashKey !== dashKey) {
+        ui._dashKey = dashKey;
+        if (el.dashPips) {
+          let html = '';
+          for (let i = 0; i < dashMax; i++) html += `<i class="dp${i < dashCh ? ' on' : ''}"></i>`;
+          el.dashPips.innerHTML = html;
+        }
+        if (el.dashCd) setText(el.dashCd, dashCh < dashMax ? dashR + 's' : '就绪');
+        if (el.dashBtn) el.dashBtn.classList.toggle('empty', dashCh <= 0);
+        if (el.dashBtnCount) setText(el.dashBtnCount, String(dashCh));
+      }
+
       // Boss 血条 (bossActive 为实时引用)
       const boss = run.enemies.bossActive ? run.enemies.bossActive() : null;
       if (boss) {
@@ -487,12 +508,12 @@ export function createUI() {
       gpConnected = !!connected;
       const tip = document.getElementById('tip-bar');
       if (tip) tip.textContent = connected
-        ? '左摇杆 移动 · 主炮自动索敌开火 · X 待选强化 · Y 切换视角 · ✕ 暂停 · ☰ 静音'
-        : 'WASD / 方向键 移动 · 自动开火 · V 视角 · B 待选强化 · T 选牌方式 · P 暂停 · M 静音';
+        ? '左摇杆 移动 · B 冲刺 · 主炮自动索敌开火 · X 待选强化 · Y 切换视角 · ✕ 暂停 · ☰ 静音'
+        : 'WASD / 方向键 移动 · 空格 冲刺 · 自动开火 · V 视角 · B 待选强化 · T 选牌方式 · P 暂停 · M 静音';
       const mc = document.querySelector('.menu-controls');
       if (mc) mc.innerHTML = connected
-        ? '<div><kbd>左摇杆</kbd> 移动坦克 &nbsp;·&nbsp; <kbd>Y</kbd> 切换视角</div><div><kbd>A</kbd><kbd>B</kbd><kbd>X</kbd> 升级选牌 &nbsp;·&nbsp; <kbd>✕</kbd> 暂停 &nbsp;·&nbsp; <kbd>☰</kbd> 静音</div>'
-        : '<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> &nbsp;选择升级强化 &nbsp;·&nbsp; <kbd>Q</kbd> 重抽</div><div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>';
+        ? '<div><kbd>左摇杆</kbd> 移动坦克 &nbsp;·&nbsp; <kbd>B</kbd> 冲刺闪避 &nbsp;·&nbsp; <kbd>Y</kbd> 切换视角</div><div><kbd>A</kbd> 选牌确认 &nbsp;·&nbsp; <kbd>Y</kbd> 重抽 &nbsp;·&nbsp; <kbd>✕</kbd> 暂停 &nbsp;·&nbsp; <kbd>☰</kbd> 静音</div>'
+        : '<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向键 &nbsp;移动坦克 &nbsp;·&nbsp; <kbd>空格</kbd> / <kbd>Shift</kbd> 冲刺闪避 &nbsp;·&nbsp; <kbd>V</kbd> 切换视角</div><div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> &nbsp;选择升级强化 &nbsp;·&nbsp; <kbd>Q</kbd> 重抽</div><div><kbd>P</kbd> 暂停 &nbsp;·&nbsp; <kbd>R</kbd> 重新开始 &nbsp;·&nbsp; <kbd>M</kbd> 静音</div>';
       if (el.levelup && !el.levelup.classList.contains('hidden')) ui.levelupSub(connected);
     },
 

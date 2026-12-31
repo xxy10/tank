@@ -24,6 +24,7 @@ export const BASE_STATS = {
   pierce: 0, multishot: 0,
   flatDmg: 0, projSize: 1, splitShards: 0,
   pickup: 1.8, xpGain: 1,
+  dashMax: 2, dashCd: 5.5, atkRange: 1,
   luck: 0, rerolls: 1,
   lifesteal: 0, thorns: 0,
   revive: 0,
@@ -189,6 +190,16 @@ statCard('reroll1', '数据重抽 I', '🎲', 'r2', '每局额外重抽 +1（可
 statCard('reroll2', '数据重抽 II', '🎲', 'r3', '每局额外重抽 +1（可叠加）', (s) => { s.rerolls += 1; });
 statCard('refine', '碎片精炼', '💎', 'r3', '碎片价值 +8%（可叠加 3 层）', (s) => { s.xpGain *= 1.08; });
 
+// ---------- D2. 闪避/索敌 8 张 ----------
+statCard('dashc1', '矢量推进 I', '⚡', 'r2', '冲刺次数 +1（最多叠加 2 层）', (s) => { s.dashMax += 1; });
+statCard('dashc2', '矢量推进 II', '⚡', 'r3', '冲刺次数 +1，冲刺冷却 -10%', (s) => { s.dashMax += 1; s.dashCd *= 0.9; });
+statCard('dashcd1', '冷却回路 I', '🧊', 'r1', '冲刺冷却 -10%（可叠加 3 层）', (s) => { s.dashCd *= 0.9; });
+statCard('dashcd2', '冷却回路 II', '🧊', 'r2', '冲刺冷却 -12%（可叠加 3 层）', (s) => { s.dashCd *= 0.88; });
+statCard('dashcd3', '冷却回路 III', '🧊', 'r3', '冲刺冷却 -14%（可叠加 3 层）', (s) => { s.dashCd *= 0.86; });
+statCard('range1', '雷达增幅 I', '📡', 'r1', '索敌攻击范围 +15%（可叠加 3 层）', (s) => { s.atkRange += 0.15; });
+statCard('range2', '雷达增幅 II', '📡', 'r2', '索敌攻击范围 +18%（可叠加 3 层）', (s) => { s.atkRange += 0.18; });
+statCard('range3', '雷达增幅 III', '📡', 'r3', '索敌攻击范围 +20%（可叠加 3 层）', (s) => { s.atkRange += 0.20; });
+
 // ---------- E. 传说/特殊 14 张 (可叠加 3 层, 满级自动升华) ----------
 card({
   id: 'burn', kind: 'special', name: '燃烧弹头', icon: '🔥', rarity: 'r3',
@@ -272,8 +283,8 @@ for (const def of UPGRADE_DEFS) {
     def.ascendable = def.level === 5; // 武器升到 5 级卡时触发整系升华
   } else if (def.kind === 'stat') {
     def.family = def.id.replace(/[0-9]+$/, ''); // dmg1/dmg2/dmg3 → 同一系 dmg
-    def.maxLv = (def.id === 'revive' || def.id === 'multi1' || def.id === 'multi2') ? 1
-      : /^pierce/.test(def.id) ? 2 : 3;
+    def.maxLv = (def.id === 'revive' || def.id === 'multi1' || def.id === 'multi2' || def.id === 'dashc2') ? 1
+      : (def.id === 'dashc1' || /^pierce/.test(def.id)) ? 2 : 3;
     def.ascendable = !ASC_EXCLUDE.has(def.id);
   } else {
     def.family = def.id;
@@ -308,6 +319,9 @@ const ASC_META = {
   pickup: ['磁力吸取', '🧲', '升华：拾取范围每级 +5%', (s) => { s.pickup *= 1.05; }],
   xp: ['学习芯片', '🧠', '升华：经验获取每级 +4%', (s) => { s.xpGain *= 1.04; }],
   refine: ['碎片精炼', '💎', '升华：碎片价值每级 +6%', (s) => { s.xpGain *= 1.06; }],
+  dashc: ['矢量推进', '⚡', '升华：冲刺次数每级 +1、冲刺冷却 -6%', (s) => { s.dashMax += 1; s.dashCd *= 0.94; }, 2],
+  dashcd: ['冷却回路', '🧊', '升华：冲刺冷却每级 -4%', (s) => { s.dashCd *= 0.96; }],
+  range: ['雷达增幅', '📡', '升华：索敌攻击范围每级 +6%', (s) => { s.atkRange += 0.06; }],
   luck: ['幸运硬币', '🍀', '升华：幸运每级 +1，高阶卡概率提升', (s) => { s.luck += 1; }],
   reroll: ['数据重抽', '🎲', '升华：每局重抽次数每级 +1', (s) => { s.rerolls += 1; }, 3],
   // ----- 武器系 (基准为武器 Lv5, 升华后武器等级继续提供额外强化) -----
@@ -401,6 +415,9 @@ export function recomputeStats(owned) {
   s.speed = Math.min(11, s.speed);
   s.xpGain = Math.min(2.2, s.xpGain);
   s.revive = Math.min(1, s.revive);
+  s.dashMax = Math.min(6, Math.max(2, Math.round(s.dashMax || 2)));
+  s.dashCd = Math.max(1.5, s.dashCd || 5.5);
+  s.atkRange = Math.min(2.2, Math.max(1, s.atkRange || 1));
   s.flatDmg = Math.max(0, Math.min(12, s.flatDmg));
   s.splitShards = Math.max(0, Math.min(5, Math.round(s.splitShards || 0)));
   for (const w in s.wepAsc) s.wepAsc[w] = Math.min(5, s.wepAsc[w] || 0);

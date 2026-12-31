@@ -18,8 +18,11 @@ const FLAT_K = {
   mine: 2.0, flamer: 0.25, tesla: 0.5, mortar: 2.0, nova: 1.2,
 };
 const BASE_POWER = (22 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
-const POWER_RAMP_DUR = 45; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
-const POWER_FACTOR_MAX = 2.4; // 玩家输出成长系数上限: 估算倍率偏乐观, 系数过高会让敌人血量墙扑面而来
+const POWER_RAMP_DUR = 60; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
+const POWER_FACTOR_MAX = 2.0; // 玩家输出成长系数上限: 估算倍率偏乐观, 前期玩家拿不到强力 buff, 系数刻意压得很低
+const DASH_TIME = 0.18;   // 冲刺持续时间 (秒)
+const DASH_SPEED = 30;    // 冲刺速度 (m/s): 约 5.4 米位移
+const DASH_IFRAME = 0.34; // 冲刺无敌时长 (秒)
 const CARD_MODE_KEY = 'steelstorm_card_mode'; // 选牌方式: 'auto' 每次升级自动弹出 / 'manual' 累计次数手动打开
 const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
 const flatOf = (s, w) => (s.flatDmg || 0) * (FLAT_K[w] || 1);
@@ -107,7 +110,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     state: 'boot',
     stats: { ...BASE_STATS, wep: { ...BASE_STATS.wep } },
     upgrades: new Map(),
-    player: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: 100, shield: 0, shieldDelayT: 0, iframe: 0 },
+    player: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: 100, shield: 0, shieldDelayT: 0, iframe: 0, dashCharges: 2, dashCd: 0, dashT: 0, dashVX: 0, dashVZ: 0 },
     input: { up: false, down: false, left: false, right: false },
     run: {
       time: 0, level: 1, xp: 0, xpNeed: 1, kills: 0, dmgDealt: 0,
@@ -151,7 +154,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
 
   function recompute() {
     const prevRerolls = G.stats.rerolls || 1;
+    const prevDashMax = G.stats.dashMax || 2;
     G.stats = recomputeStats(G.upgrades);
+    // 冲刺次数上限提升时立刻补上新增的充能
+    if (G.stats.dashMax > prevDashMax) {
+      G.player.dashCharges = Math.min(G.stats.dashMax, (G.player.dashCharges || 0) + (G.stats.dashMax - prevDashMax));
+    }
     // 顺手把当前 hp/shield 钳到上限 (maxHp 提升时补满差额由 heal 处理)
     if (G.player.hp > G.stats.maxHp) G.player.hp = G.stats.maxHp;
     G.player.shield = Math.min(G.player.shield, G.stats.shieldMax);
@@ -168,12 +176,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  /** 玩家输出系数目标值: 1 + 0.18*(sqrt(输出倍率) - 1), 上限 2.4
-   *  开局 1 倍不额外加血; 输出倍率 4x → 1.18x, 10x → 1.38x, 25x → 1.72x, 60x → 2.34x;
-   *  估算倍率偏乐观 (含全部武器满 uptime), 系数刻意只跟一小部分, 前期血量几乎不膨胀. */
+  /** 玩家输出系数目标值: 1 + 0.10*(sqrt(输出倍率) - 1), 上限 2.0
+   *  开局 1 倍不额外加血; 输出倍率 4x → 1.10x, 10x → 1.22x, 25x → 1.40x, 60x → 1.67x;
+   *  前期玩家拿不到什么强力 buff, 输出倍率转血量系数压到极小, 避免血量墙. */
   function powerTarget() {
     const ratio = Math.max(1, G._powerRatio || 1);
-    return Math.min(POWER_FACTOR_MAX, 1 + 0.18 * (Math.sqrt(ratio) - 1));
+    return Math.min(POWER_FACTOR_MAX, 1 + 0.10 * (Math.sqrt(ratio) - 1));
   }
 
   /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
@@ -247,6 +255,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     pickups.clear();
     weapons.clear();
     recompute();
+    G.player.dashCharges = G.stats.dashMax; G.player.dashCd = 0; G.player.dashT = 0;
     G.run.rerolls = G.stats.rerolls;
     G.run.diff = dynamicDiff();
     tank.root.visible = true;
@@ -294,6 +303,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.upgrades.clear();
     for (const [id, n] of data.upgrades) G.upgrades.set(id, n);
     recompute();
+    p.dashCharges = G.stats.dashMax; p.dashCd = 0; p.dashT = 0;
     // 恢复后 hp 可能超过 maxHp 之外的异常值, 钳一下
     p.hp = clamp(p.hp, 1, G.stats.maxHp);
     p.shield = Math.min(p.shield, G.stats.shieldMax);
@@ -602,9 +612,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (!def || def.behavior === 'boss' || def.swarm || def.id === 'swarm_wasp' || def.id === 'hornet') return 0;
     // 精英必掉一张增益卡: 出现频率必须克制, 否则清怪越快→精英卡越多→输出越高→清怪更快, 形成滚雪球挂机平推.
     // 概率随时间小幅提高 (2 分钟约 1 只/30 秒, 10 分钟后靠冷却限制在约 1 只/6~8 秒), 叠加率也同步放缓.
-    const chance = Math.min(0.022, 0.006 + t * 0.000012);
+    const chance = Math.min(0.02, 0.003 + t * 0.000015);
     if (Math.random() >= chance) return 0;
-    const stack = Math.min(0.3, 0.12 + t * 0.00003);
+    const stack = Math.min(0.3, 0.10 + t * 0.00003);
     const u = Math.max(1e-9, Math.random());
     return 1 + Math.floor(Math.log(u) / Math.log(stack));
   }
@@ -629,7 +639,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (pool.length < 2) pool = prefer.filter(isUnlocked);
     if (pool.length < 2) pool = ['crawler', 'drone'];
     const n = 7 + Math.min(7, Math.floor(R.time / 140));
-    const speed = rand(17, 14.5);
+    const speed = rand(11, 9.5);
     const life = (startDist + 60) / speed;
     const diff = R.diff;
     for (let i = 0; i < n; i++) {
@@ -681,7 +691,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
           eliteTier = rollEliteTier(R.time, def);
           if (eliteTier > 0) {
             eliteLive++;
-            R.eliteCd = Math.max(5, 11 - R.time / 180);
+            R.eliteCd = Math.max(8, 15 - R.time / 180);
           }
         }
         enemies.spawn(def.id, pos, eliteTier, R2);
@@ -751,6 +761,29 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     return spawnCache.defs[spawnCache.defs.length - 1];
   }
 
+  /** 冲刺闪避: 消耗一层充能向移动方向突进, 期间无敌 */
+  function requestDash() {
+    if (G.state !== 'playing') return false;
+    const p = G.player, s = G.stats;
+    if (p.dashT > 0 || p.dashCharges <= 0) return false;
+    const inp = G.input;
+    let dx = 0, dz = 0;
+    if (Math.hypot(inp.axisX || 0, inp.axisY || 0) > 0.15) { dx = inp.axisX; dz = inp.axisY; }
+    else { dx = Math.cos(p.yaw); dz = -Math.sin(p.yaw); }
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    p.dashCharges -= 1;
+    if (p.dashCd <= 0) p.dashCd = s.dashCd;
+    p.dashT = DASH_TIME;
+    p.dashVX = dx; p.dashVZ = dz;
+    p.yaw = Math.atan2(-dz, dx);
+    p.iframe = Math.max(p.iframe, DASH_IFRAME);
+    G.fx.ring(p.pos.x, p.pos.z, { r0: 0.5, r1: 2.4, dur: 0.28, color: 0x5ce1ff, opacity: 0.72 });
+    G.fx.burst(p.pos.x, 0.6, p.pos.z, { count: 12, color: 0x5ce1ff, size: 0.28, life: 0.32, speedMin: 2, speedMax: 7 });
+    sfx.dash();
+    return true;
+  }
+
   // ---------------- 玩家移动 ----------------
   function updatePlayer(dt) {
     const s = G.stats, p = G.player;
@@ -764,10 +797,30 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (inp.axisX || inp.axisY) { wx = inp.axisX; wz = inp.axisY; }
     const il = Math.hypot(wx, wz);
     if (il > 1) { wx /= il; wz /= il; }   // 模拟量小力度时保持原值 (可慢速移动)
-    const tvx = wx * s.speed, tvz = wz * s.speed;
-    const k = 1 - Math.exp(-(s.accel / Math.max(1, s.speed)) * dt);
-    p.vel.x += (tvx - p.vel.x) * k;
-    p.vel.z += (tvz - p.vel.z) * k;
+    // 冲刺充能回复: 未满时按冷却逐层恢复
+    if (p.dashCharges < s.dashMax) {
+      p.dashCd -= dt;
+      if (p.dashCd <= 0) {
+        p.dashCharges = Math.min(s.dashMax, p.dashCharges + 1);
+        p.dashCd = p.dashCharges < s.dashMax ? s.dashCd : 0;
+      }
+    } else if (p.dashCd < 0) p.dashCd = 0;
+
+    // 冲刺闪避: 冲刺期间强制沿冲刺方向高速位移, 不吃输入加速度
+    if (p.dashT > 0) {
+      p.dashT -= dt;
+      p.vel.x = p.dashVX * DASH_SPEED;
+      p.vel.z = p.dashVZ * DASH_SPEED;
+      if (p.dashT <= 0) {
+        p.vel.x = p.dashVX * s.speed * 0.85;
+        p.vel.z = p.dashVZ * s.speed * 0.85;
+      }
+    } else {
+      const tvx = wx * s.speed, tvz = wz * s.speed;
+      const k = 1 - Math.exp(-(s.accel / Math.max(1, s.speed)) * dt);
+      p.vel.x += (tvx - p.vel.x) * k;
+      p.vel.z += (tvz - p.vel.z) * k;
+    }
     p.pos.x += p.vel.x * dt;
     p.pos.z += p.vel.z * dt;
 
@@ -830,7 +883,11 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     // 炮塔自动瞄准 (取最近敌人)
     if (tank.turret) {
       // 自动索敌: 炮塔与所有武器统一锁定最近的敌人 (含 Boss)
-      const aim = enemies.nearest(1, p.pos)[0];
+      const aimR = Math.min(40, 16 * (s.atkRange || 1));
+      const aim = enemies.nearest(1, p.pos, (e) => {
+        const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z;
+        return dx * dx + dz * dz < aimR * aimR;
+      })[0];
       let turretYaw = 0;
       if (aim) {
         const dx = aim.pos.x - p.pos.x, dz = aim.pos.z - p.pos.z;
@@ -973,6 +1030,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     setCardMode,
     openBuffPicker,
     damagePlayer,
+    requestDash,
+    debugDash: () => ({ charges: G.player.dashCharges, cd: G.player.dashCd, max: G.stats.dashMax, cdMax: G.stats.dashCd }),
     debugSpawn(id, n, eliteTier) {
       const diff = dynamicDiff();
       for (let i = 0; i < (n || 1); i++) {
