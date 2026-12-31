@@ -431,7 +431,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       if (d > range + e.radius) continue;
       any = true;
       enemies.damage(e, dmg, { stun: L >= 4 ? 0.2 : 0, slow: L >= 5 ? 0.25 : 0 });
-      fx.lightning(_v.set(pos.x, 1.1, pos.z), _v2.set(e.pos.x, e.pos.y + e.radius, e.pos.z), paint.chain, 0.12);
+      fx.lightning(pos.x, 1.1, pos.z, e.pos.x, e.pos.y + e.radius, e.pos.z, paint.chain, 0.12);
       if (Math.random() < 0.4) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, paint.chain, 0, 0);
     }
     if (any) {

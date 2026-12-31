@@ -70,7 +70,7 @@ enemies.setHooks({
   bossBeam: (e, a0, sweep, dmg, range) => {
     const p = game.G.player;
     const cx = e.pos.x, cz = e.pos.z;
-    fx.lightning({ x: cx, y: 2.4, z: cz }, { x: cx + Math.cos(a0) * range, y: 1.2, z: cz + Math.sin(a0) * range }, 0xff3a6a, 0.1);
+    fx.lightning(cx, 2.4, cz, cx + Math.cos(a0) * range, 1.2, cz + Math.sin(a0) * range, 0xff3a6a, 0.1);
     setTimeout(() => {
       if (e.dead) return;
       const a = a0 + sweep / 2 + (Math.random() - 0.5) * sweep * 0.8;

@@ -312,7 +312,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     const s = G.stats, p = G.player;
     if (G.state !== 'playing') return;
     if (p.iframe > 0 && !opts.force) return;
-    let dmg = amount * (1 - s.armor);
+    // 前期保护: 开局前 90 秒受伤减免 45% 并线性恢复全额, 避免被杂兵碰几下就残血
+    const earlyGuard = 1 - Math.max(0, 1 - G.run.time / 90) * 0.45;
+    let dmg = amount * earlyGuard * (1 - s.armor);
     if (dmg <= 0) return;
     p.iframe = 0.35;
     if (p.shield > 0) {
