@@ -16,7 +16,7 @@ import { Readable } from 'node:stream';
 import { ROOT, buildWeb, countFiles, dirSize } from './build-web.mjs';
 
 const PRODUCT = 'STEEL-STORM';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const OUT_NAME = `${PRODUCT}-win64`;
 const TAURI_DIR = path.join(ROOT, 'desktop-tauri');
 const TOOLING = path.join(ROOT, '.tooling');

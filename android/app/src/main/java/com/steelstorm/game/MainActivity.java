@@ -24,7 +24,9 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Thin native shell for the web build. The game is served from the APK's assets
@@ -82,6 +84,8 @@ public class MainActivity extends Activity {
     s.setUseWideViewPort(false);
     s.setLoadWithOverviewMode(false);
     s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    // 更新安装包后必须立即读取新 APK 内的资源, 不能复用旧版 WebView 缓存
+    s.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
     webView.setWebViewClient(new WebViewClient() {
       @Override
@@ -115,6 +119,7 @@ public class MainActivity extends Activity {
 
     setContentView(webView);
     applyImmersive();
+    webView.clearCache(true);
     webView.loadUrl(START_URL);
   }
 
@@ -129,7 +134,11 @@ public class MainActivity extends Activity {
       InputStream in = getAssets().open(path);
       String mime = mimeFor(path);
       String encoding = isText(mime) ? "utf-8" : null;
-      return new WebResourceResponse(mime, encoding, in);
+      Map<String, String> headers = new HashMap<>();
+      headers.put("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+      headers.put("Pragma", "no-cache");
+      headers.put("Expires", "0");
+      return new WebResourceResponse(mime, encoding, 200, "OK", headers, in);
     } catch (IOException err) {
       Log.w(TAG, "missing asset: " + path);
       return notFound();

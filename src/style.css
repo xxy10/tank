@@ -120,6 +120,7 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bg0); co
 .menu-kicker { font-size: 12px; letter-spacing: 6px; color: var(--cyan); opacity: .85; margin-bottom: 10px; }
 .game-title { margin: 0; font-size: clamp(54px, 8vw, 92px); font-weight: 900; letter-spacing: 14px; line-height: 1.05; background: linear-gradient(180deg, #fff 0%, #ffd08a 45%, #ff8a1e 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 26px rgba(255, 140, 40, .55)) drop-shadow(0 4px 2px rgba(0, 0, 0, .8)); }
 .game-title-en { font-size: 15px; letter-spacing: 10px; color: #ffb066; opacity: .95; margin-top: 2px; text-shadow: 0 0 14px rgba(255, 140, 40, .6); }
+.menu-version { font-size: 10px; letter-spacing: 2px; color: rgba(160, 180, 215, .6); margin-top: 5px; }
 .menu-sub { margin: 18px auto 16px; font-size: 14px; line-height: 1.9; color: #c3d0ea; max-width: 640px; }
 .menu-feats { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .feat { width: 150px; padding: 10px 8px; border-radius: 12px; background: rgba(16, 22, 42, .75); border: 1px solid rgba(255, 138, 30, .25); display: flex; flex-direction: column; align-items: center; gap: 2px; }
