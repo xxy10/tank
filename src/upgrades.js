@@ -450,6 +450,74 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
   return picked;
 }
 
+/**
+ * 单张掉落增益卡 (精英/BOSS 掉落): boost 越高, 史诗/传说/升华等稀有卡权重越大。
+ * boost 1 ≈ 精英 1 阶, 越高阶精英 / 越后期 BOSS 的 boost 越大。
+ */
+export function drawCard(owned, run, opts = {}) {
+  const luck = (run && run.stats) ? run.stats.luck : 0;
+  const now = run ? (run.run ? run.run.time : 0) : 0;
+  const t = Math.max(0, now);
+  const boost = Math.max(0, opts.boost || 0);
+
+  const ascended = new Set();
+  for (const [id] of owned) {
+    const def = UPGRADE_MAP.get(id);
+    if (def && def.kind === 'ascend') ascended.add(def.family);
+  }
+  const avail = [];
+  for (const def of ASCEND_DEFS) {
+    const count = owned.get(def.id) || 0;
+    if (count > 0 && count < def.maxLv) avail.push(def);
+  }
+  for (const def of UPGRADE_DEFS) {
+    if (def.kind === 'ascend') continue;
+    if (def.family && ascended.has(def.family)) continue;
+    if (def.kind === 'weapon') {
+      const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
+      const has = def.level === 2 ? true : !!cur;
+      if (!has) avail.push(def);
+    } else {
+      const count = owned.get(def.id) || 0;
+      if (count >= (def.maxLv || 3)) continue;
+      avail.push(def);
+    }
+  }
+
+  const late = Math.min(1, t / 540);
+  const baseW = {
+    r1: 100 - 68 * late,
+    r2: 45 + 15 * late,
+    r3: 16 + 42 * late,
+    r4: 4 + 34 * late,
+    r5: 70 + 45 * late,
+  };
+  const luckMul = {
+    r1: 1,
+    r2: 1 + 0.25 * luck,
+    r3: 1 + 0.35 * luck,
+    r4: 1 + 0.5 * luck,
+    r5: 1 + 0.35 * luck,
+  };
+  // 阶级/难度加成: 普通 (r1) 权重快速衰减, 史诗/传说/升华权重随 boost 显著提高
+  const boostMul = {
+    r1: 1 / (1 + 0.65 * boost),
+    r2: 1 / (1 + 0.22 * boost),
+    r3: 1 + 0.45 * boost,
+    r4: 1 + 0.72 * boost,
+    r5: 1 + 0.35 * boost,
+  };
+  const weighted = avail.map((d) => {
+    const r = d.rarity;
+    let w = baseW[r] * luckMul[r] * boostMul[r];
+    if (r === 'r4' && t < 90 && boost < 1) w = 0;
+    return { d, w };
+  }).filter((x) => x.w > 0);
+  if (!weighted.length) return avail[0] || null;
+  const item = weightedPick(weighted, (x) => x.w);
+  return item ? item.d : avail[0];
+}
+
 export function xpNeed(level) {
   // 前期升级极快 (1 级仅需 1 点经验, 2 级 3 点), 之后随等级平滑增长
   // 二次项系数 0.85 (原 1.1): 中后期升级需求降低约 20%, 让玩家强化数量跟得上敌潮成长

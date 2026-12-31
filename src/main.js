@@ -5,6 +5,7 @@ import { createWorld } from './world.js';
 import { createFX } from './fx.js';
 import { createTank } from './tankModel.js';
 import { createEnemySystem } from './enemies.js';
+import { preloadEnemyModels, enemyModelStats } from './enemyModels.js';
 import { createProjectiles } from './projectiles.js';
 import { createWeapons } from './weapons.js';
 import { createPickups } from './pickups.js';
@@ -437,8 +438,18 @@ function loop() {
   if (hintTick > 2) { hintTick = 0; refreshHints(); }
 }
 
+// 预加载敌人与 BOSS 的真实 GLB 模型 (与坦克加载并行; 单项失败自动回退程序化模型)
+let enemyModelsReady = false;
+const loadTxt = document.getElementById('loading-text');
+preloadEnemyModels((done, total) => {
+  if (loadTxt) loadTxt.textContent = `正在装载敌方模型 ${done} / ${total}…`;
+}).then(() => {
+  enemyModelsReady = true;
+  if (loadTxt) loadTxt.textContent = '正在准备战场…';
+});
+
 function checkTank() {
-  if (tank.ready) {
+  if (tank.ready && enemyModelsReady) {
     ui.hideLoading();
     ui.showMenu();
     game.setState('menu');
@@ -465,4 +476,7 @@ window.__steel = {
   gamepad: () => gp.state,
   view: (i) => toggleView(i),
   power: () => game.debugPower(),
+  models: () => enemyModelStats(),
+  biome: (id) => game.debugBiome(id),   // 调试切换生态区舞台: wasteland/lava/crystal/industrial/hive
+  sweep: () => game.debugSweep(),       // 立即触发一次集群掠过事件
 };

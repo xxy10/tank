@@ -60,15 +60,15 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bg0); co
 .wchip .lvl { color: var(--orange-hi); font-weight: 800; }
 .wchip.unlocked { border-color: rgba(255, 138, 30, .5); box-shadow: 0 0 8px rgba(255, 138, 30, .18); }
 
-/* ---- 顶部中央 ---- */
-#hud-top { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
-#timer { font-size: 34px; font-weight: 800; letter-spacing: 3px; color: #fff; text-shadow: 0 0 18px rgba(92, 225, 255, .65), 0 2px 4px #000; font-variant-numeric: tabular-nums; line-height: 1.05; }
-#wave-label { font-size: 11px; letter-spacing: 2px; color: var(--cyan); opacity: .9; margin-top: 1px; text-shadow: 0 0 8px rgba(92, 225, 255, .6); white-space: nowrap; }
-#boss-bar { margin: 8px auto 0; width: 460px; max-width: 70vw; padding: 7px 12px 8px; border-radius: 10px; background: rgba(20, 5, 10, .8); border: 1px solid rgba(255, 70, 70, .55); box-shadow: 0 0 20px rgba(255, 50, 50, .25); backdrop-filter: blur(4px); }
+/* ---- 顶部中央 (极简计时 + 细线 BOSS 血条, 尽量不遮挡战场) ---- */
+#hud-top { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0; text-align: center; pointer-events: none; }
+#timer { font-size: 13px; font-weight: 600; letter-spacing: .5px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .85); font-variant-numeric: tabular-nums; line-height: 1.05; opacity: .62; }
+#wave-label { font-size: 8px; letter-spacing: .6px; color: var(--cyan); opacity: .48; margin-top: 0; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); white-space: nowrap; }
+#boss-bar { margin: 3px auto 0; width: 190px; max-width: 30vw; padding: 0; border: none; border-radius: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; box-shadow: none; backdrop-filter: none; }
 #boss-bar.hidden { display: none; }
-#boss-name { font-size: 12px; letter-spacing: 2px; color: #ff9a9a; font-weight: 700; margin-bottom: 4px; text-shadow: 0 0 8px rgba(255, 70, 70, .7); }
-.boss-track { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, .1); overflow: hidden; }
-#boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff2d2d, #ff8a1e, #ffd166); box-shadow: 0 0 14px rgba(255, 90, 50, .9); border-radius: 6px; transition: width .12s linear; }
+#boss-name { font-size: 8.5px; letter-spacing: .6px; color: #ffb0a8; font-weight: 600; margin-bottom: 0; white-space: nowrap; flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
+.boss-track { width: 100%; flex: 0 0 auto; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+#boss-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff2d2d, #ff8a1e, #ffd166); box-shadow: none; border-radius: 2px; transition: width .12s linear; }
 
 /* ---- 右上 ---- */
 #hud-right { position: absolute; top: 16px; right: 18px; display: flex; align-items: center; gap: 8px; pointer-events: auto; }
@@ -339,10 +339,12 @@ body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-si
   #lvl-badge b { font-size: 19px; }
   #weapons-row { max-width: 42vw; }
   .wchip { font-size: 10px; padding: 2px 5px 2px 4px; gap: 2px; }
-  #hud-top { top: 6px; }
-  #timer { font-size: 26px; }
-  #wave-label { font-size: 9px; }
-  #boss-bar { width: min(460px, 62vw); }
+  #hud-top { top: 3px; gap: 0; }
+  #timer { font-size: 12px; letter-spacing: .4px; opacity: .58; }
+  #wave-label { font-size: 7px; letter-spacing: .3px; opacity: .42; }
+  #boss-bar { width: min(150px, 26vw); max-width: 28vw; margin-top: 2px; gap: 1px; }
+  #boss-name { font-size: 7.5px; letter-spacing: .2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .boss-track { height: 2.5px; }
   #buff-dock { width: min(240px, 36vw); max-height: 30vh; right: 10px; bottom: 10px; }
   #buffs-list { max-height: 18vh; }
   .game-title { letter-spacing: 8px; }

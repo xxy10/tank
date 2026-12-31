@@ -2,6 +2,7 @@
 // enemyMeshes.js — 敌人的程序化几何构建 (共享 geometry, 每类材质)
 // ============================================================
 import * as THREE from 'three';
+import { getLoadedEnemyModelMesh } from './enemyModels.js';
 
 const SHARED = {};
 function geo(key, make) { if (!SHARED[key]) SHARED[key] = make(); return SHARED[key]; }
@@ -239,6 +240,10 @@ function buildBoss(def, elite) {
 }
 
 export function buildEnemyMesh(def, elite = false) {
+  // 已预加载 GLB 模型时优先使用真实模型 (共享烘焙几何/材质, 每次仅 clone 外壳)
+  const loaded = getLoadedEnemyModelMesh(def);
+  if (loaded) return loaded;
+  // 模型未加载/加载失败时回退到程序化几何兜底
   if (def.behavior === 'boss') return buildBoss(def, elite);
   switch (def.id) {
     case 'toxic_moth':

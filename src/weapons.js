@@ -236,8 +236,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         // 光束只延伸到目标身后一点, 不再横穿整屏
         const beamLen = Math.min(22, len + 1.2);
         const to = _v2.set(pos.x + (dx / len) * beamLen, 0.95, pos.z + (dz / len) * beamLen);
-        // 细激光: 基础半宽约 0.55m, 随武器等级/范围/升华缓慢变粗 (上限 1.6m)
-        const width = Math.min(1.6, 0.55 * (1 + 0.18 * (L - 1)) * (1 + 0.1 * A) * Math.min(1.3, s.area) * (0.9 + 0.12 * paint.sizeMul));
+        // 细激光: 初始半宽约 0.15m, 随武器等级/范围/升华缓慢变粗, 上限 0.55m (原初始值即最终粗细)
+        const width = Math.min(0.55, 0.15 * (1 + 0.14 * (L - 1)) * (1 + 0.06 * A) * Math.min(1.18, s.area) * (0.94 + 0.07 * paint.sizeMul));
         const color = paint.laser;
         fx.beam(state.laserSlot, from, to, width, color, 1);
         // 持续伤害: 沿整条光束线段判定 (中点大范围查询 + 线段距离)
@@ -258,9 +258,9 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         // 无目标: 炮口处只留一小团待机辉光
         const from = tank.getMuzzleWorld(_v);
         _v2.copy(from);
-        fx.beam(state.laserSlot, from, _v2, 0.16, paint.laser, 0.25);
+        fx.beam(state.laserSlot, from, _v2, 0.07, paint.laser, 0.25);
       }
-      if (state.laserT <= 0) { fx.beam(state.laserSlot, _v, _v, 0.1, 0, 0); }
+      if (state.laserT <= 0) { fx.beam(state.laserSlot, _v, _v, 0.06, 0, 0); }
     }
   }
 

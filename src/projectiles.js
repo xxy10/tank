@@ -100,10 +100,13 @@ export function createProjectiles(world, fx, enemies) {
   }
 
   // ---------- 预警圈 (迫击炮/轰炸落点) ----------
+  // 几何直接旋转到 XZ 地面平面, 之后 scale.set(s, 1, s) 才能在水平面内等比放大成圆形;
+  // 若对 mesh 用 rotation.x = -PI/2 再 scale(s, 1, s), 局部 Y(缩放 1) 对应世界 Z, 会变成椭圆。
+  const warnGeo = new THREE.RingGeometry(0.9, 1, 40);
+  warnGeo.rotateX(-Math.PI / 2);
   const warnings = [];
   for (let i = 0; i < 12; i++) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2;
+    const m = new THREE.Mesh(warnGeo, new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
     m.visible = false;
     scene.add(m);
     warnings.push({ mesh: m, active: false, x: 0, z: 0, t: 0, dur: 1.1, dmg: 0, aoe: 2.4, owner: 'enemy' });

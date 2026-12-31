@@ -1,24 +1,22 @@
 // ============================================================
-// biomes.js — 地形生态区 (一张连续大世界: 中心废土 + 四象限) 与各区主题敌人池
+// biomes.js — 独立关卡地形生态区 (5 大主题场景) 与各区主题敌人池
 // ============================================================
-// 五大生态区拼成同一张无尽地图: 出生点周围是废土荒原圆盘, 外围按 x/z 象限
-// 划分为四块互不相交的巨型生态区 (边界带正弦扰动, 呈自然的波浪曲线)。
-// 地面着色器逐像素按同一规则取色, 因此站在边界上能同时看到两块地形拼在一起。
-// 刷怪时按玩家所在生态区的 enemySet 过滤, 不同地形出现不同主题的敌群。
-
+// 每局从「沙海荒漠」开始; 每击败一位 BOSS, 随机切换到另一个生态区,
+// 整张战场(地面着色器/雾气/灯光/场景道具/粒子)同步切换为该生态区的主题风格,
+// 刷怪器只从当前生态区的主题敌人池中抽取。生态区不再是同一张地图拼接。
 
 // 敌人主题池: 42 种普通敌人全部至少属于一个生态区, 各生态区互不完全重叠
 const WASTELAND_ENEMIES = [
-  'crawler', 'mutant', 'drone', 'bot', 'spitter', 'acid_spitter', 'rammer',
-  'splitter', 'bloater', 'bone_spiker', 'alpha_hound', 'colossus',
+  'crawler', 'mutant', 'spitter', 'acid_spitter', 'splitter', 'bloater',
+  'bone_spiker', 'alpha_hound', 'colossus', 'drone', 'rammer', 'shrapnel_crab',
 ];
 const LAVA_ENEMIES = [
   'spitter', 'acid_spitter', 'bloater', 'lava_worm', 'slag_brute',
-  'pyro_drone', 'shrapnel_crab', 'pyro_mech',
+  'pyro_drone', 'pyro_mech', 'emp_hound', 'shrapnel_crab',
 ];
 const CRYSTAL_ENEMIES = [
-  'drone', 'arc_dragonfly', 'shield_bot', 'sentinel', 'phase_drone',
-  'shard_golem', 'armored_crab', 'rail_sentinel', 'wraith', 'shrapnel_crab',
+  'drone', 'arc_dragonfly', 'wraith', 'phase_drone', 'shield_bot', 'sentinel',
+  'shard_golem', 'armored_crab', 'rail_sentinel', 'shrapnel_crab', 'tarantula',
 ];
 const INDUSTRIAL_ENEMIES = [
   'drone', 'bot', 'rammer', 'aa_mech', 'turret_walker', 'hover_tank',
@@ -31,38 +29,53 @@ const HIVE_ENEMIES = [
 
 export const BIOMES = [
   {
-    id: 'wasteland', name: '废土荒原', sub: 'STEEL WASTELAND', weight: 20,
-    ground: [0.042, 0.056, 0.098], accent: [0.13, 0.52, 0.75],
-    fog: 0x0b1226, dust: 0x8fc8ff, ember: 0.16,
-    props: [['rock', 4], ['crater', 3], ['wreck', 2], ['ruin', 1], ['crystal', 1]],
+    // 沙漠: 沙丘波纹 + 砂岩/仙人掌/兽骨/枯树, 暖色黄昏光
+    id: 'wasteland', name: '沙海荒漠', sub: 'DUNE WASTELAND', weight: 20, style: 0,
+    ground: [0.19, 0.125, 0.062], accent: [1.0, 0.72, 0.3],
+    fog: 0x2a170c, fogDensity: 0.013, dust: 0xe8c88a, dustSize: 0.11, dustOpacity: 0.34,
+    ember: 0.1, emberColor: 0xffb060,
+    light: { hemiSky: 0xffd9a0, hemiGround: 0x5a3018, hemiInt: 0.95, sun: 0xffc27a, sunInt: 1.5, rim: 0xff8a4a, rimInt: 0.45, fill: 0xffa050, fillInt: 0.6 },
+    props: [['sandstone', 4], ['cactus', 3], ['bones', 2], ['dead_tree', 2], ['wreck', 1], ['crater', 2], ['ruin_pillar', 1]],
     enemies: WASTELAND_ENEMIES,
   },
   {
-    id: 'lava', name: '熔岩裂谷', sub: 'MAGMA RIFT', weight: 18,
-    ground: [0.088, 0.032, 0.024], accent: [0.95, 0.32, 0.08],
-    fog: 0x1a0a08, dust: 0xff9a5a, ember: 0.55,
-    props: [['lava', 5], ['basalt', 3], ['rock', 2], ['crater', 1], ['wreck', 1]],
+    // 熔岩: 裂隙熔岩 + 玄武岩柱/火山喷口, 橙红炽热光与火星
+    id: 'lava', name: '熔岩裂谷', sub: 'MAGMA RIFT', weight: 18, style: 1,
+    ground: [0.045, 0.024, 0.02], accent: [1.0, 0.28, 0.04],
+    fog: 0x1a0705, fogDensity: 0.017, dust: 0xff8a4a, dustSize: 0.13, dustOpacity: 0.45,
+    ember: 0.8, emberColor: 0xff6a1e,
+    light: { hemiSky: 0xff8a5a, hemiGround: 0x3a0e08, hemiInt: 0.85, sun: 0xff9450, sunInt: 1.35, rim: 0xff3a1a, rimInt: 0.65, fill: 0xff5a1e, fillInt: 1.0 },
+    props: [['mini_volcano', 4], ['lava', 3], ['basalt', 3], ['volcano_vent', 1.2], ['rock', 2], ['crater', 1], ['wreck', 1]],
     enemies: LAVA_ENEMIES,
   },
   {
-    id: 'crystal', name: '晶簇矿原', sub: 'CRYSTAL FIELD', weight: 18,
-    ground: [0.028, 0.054, 0.096], accent: [0.22, 0.72, 0.96],
-    fog: 0x071228, dust: 0x9fe8ff, ember: 0.08,
-    props: [['crystal', 5], ['rock', 3], ['basalt', 2], ['ruin', 1], ['crater', 1]],
+    // 晶簇: 菱形晶格地面 + 发光晶簇/晶柱/裂隙, 冷蓝辉光与浮尘
+    id: 'crystal', name: '晶簇矿原', sub: 'CRYSTAL FIELD', weight: 18, style: 2,
+    ground: [0.025, 0.05, 0.095], accent: [0.35, 0.82, 1.0],
+    fog: 0x061226, fogDensity: 0.012, dust: 0x9fe8ff, dustSize: 0.1, dustOpacity: 0.35,
+    ember: 0.12, emberColor: 0x7ee8ff,
+    light: { hemiSky: 0x9fdcff, hemiGround: 0x142a4a, hemiInt: 0.95, sun: 0xbfe8ff, sunInt: 1.3, rim: 0x5c9dff, rimInt: 0.55, fill: 0x39d8ff, fillInt: 0.8 },
+    props: [['crystal_cluster', 4], ['crystal_spire', 2], ['crystal_fissure', 2], ['rock', 3], ['ruin_pillar', 1], ['crater', 1]],
     enemies: CRYSTAL_ENEMIES,
   },
   {
-    id: 'industrial', name: '机械废墟', sub: 'IRON SCRAPYARD', weight: 20,
-    ground: [0.060, 0.055, 0.050], accent: [0.85, 0.52, 0.22],
-    fog: 0x14110d, dust: 0xb8b0a0, ember: 0.14,
-    props: [['ruin', 4], ['wreck', 4], ['crater', 2], ['rock', 2], ['basalt', 1]],
+    // 机械废墟: 混凝土地砖/残破路面 + 断楼/断墙/路障/路灯/瓦砾, 工业黄昏光
+    id: 'industrial', name: '机械废墟', sub: 'IRON RUINS', weight: 20, style: 3,
+    ground: [0.075, 0.07, 0.062], accent: [1.0, 0.66, 0.3],
+    fog: 0x191512, fogDensity: 0.015, dust: 0xd0b890, dustSize: 0.11, dustOpacity: 0.32,
+    ember: 0.28, emberColor: 0xff9a4a,
+    light: { hemiSky: 0xd8c0a0, hemiGround: 0x2a221c, hemiInt: 0.85, sun: 0xffd0a0, sunInt: 1.25, rim: 0xff7a3a, rimInt: 0.5, fill: 0xffa040, fillInt: 0.75 },
+    props: [['building', 2.5], ['wall', 3], ['barrier', 3], ['lamp', 2.5], ['rubble', 3], ['wreck', 2], ['crater', 1.5]],
     enemies: INDUSTRIAL_ENEMIES,
   },
   {
-    id: 'hive', name: '虫巢沼泽', sub: 'HIVE SWARM', weight: 18,
-    ground: [0.034, 0.062, 0.040], accent: [0.30, 0.78, 0.36],
-    fog: 0x0a140c, dust: 0x9fe0a0, ember: 0.10,
-    props: [['crystal', 3], ['rock', 3], ['ruin', 2], ['crater', 2], ['basalt', 2], ['wreck', 1]],
+    // 丛林: 苔藓/根系/水洼地面 + 巨树/蘑菇/虫巢囊/灌木, 湿润绿色光与孢子萤火
+    id: 'hive', name: '虫巢丛林', sub: 'HIVE JUNGLE', weight: 18, style: 4,
+    ground: [0.03, 0.07, 0.04], accent: [0.42, 1.0, 0.45],
+    fog: 0x071a0c, fogDensity: 0.016, dust: 0x9fe8a0, dustSize: 0.1, dustOpacity: 0.35,
+    ember: 0.22, emberColor: 0xb8ff6a,
+    light: { hemiSky: 0x9fe8b0, hemiGround: 0x102a14, hemiInt: 0.9, sun: 0xc8ffb0, sunInt: 1.2, rim: 0x4aff7a, rimInt: 0.55, fill: 0x6aff8a, fillInt: 0.7 },
+    props: [['tree', 4], ['tree_big', 1.5], ['mushroom', 3], ['bush', 3], ['hive_pod', 2], ['rock_moss', 2], ['puddle', 2.5]],
     enemies: HIVE_ENEMIES,
   },
 ];
@@ -72,23 +85,17 @@ for (const b of BIOMES) b.enemySet = new Set(b.enemies);
 const BIOME_MAP = new Map(BIOMES.map((b) => [b.id, b]));
 export function biomeById(id) { return BIOME_MAP.get(id) || BIOMES[0]; }
 
-// ---- 连续大世界布局 (JS 判定; world.js 的地面着色器内嵌同一份规则) ----
-// 中心圆盘 = 废土荒原; 四象限按扰动后的 (x,z) 符号划分:
-//   x>=0,z>=0 → 熔岩裂谷 | x<0,z>=0 → 虫巢沼泽
-//   x>=0,z<0  → 晶簇矿原 | x<0,z<0  → 机械废墟
-const WAVE_AMP = 9;      // 象限边界的波浪扰动幅度 (米)
-const CENTER_R = 116;    // 中心废土圆盘半径 (米)
-
-/** 查询世界坐标 (x,z) 对应的生态区 (整张地图连续无缝) */
-export function biomeAt(x, z) {
-  const r = Math.hypot(x, z);
-  const centerEdge = CENTER_R + Math.sin(Math.atan2(z, x) * 3.0) * 10;
-  if (r < centerEdge) return BIOMES[0];
-  // 象限边界沿正弦波扰动, 呈自然曲线而非直线
-  const qx = x + Math.sin(z * 0.021) * WAVE_AMP;
-  const qz = z + Math.sin(x * 0.019) * WAVE_AMP;
-  if (qz >= 0) return qx >= 0 ? biomeById('lava') : biomeById('hive');
-  return qx >= 0 ? biomeById('crystal') : biomeById('industrial');
+/** 随机抽取下一个生态区 (不与当前重复); rng 可注入用于测试 */
+export function randomNextBiome(currentId, rng = Math.random) {
+  const pool = BIOMES.filter((b) => b.id !== currentId);
+  let total = 0;
+  for (const b of pool) total += b.weight || 1;
+  let r = rng() * total;
+  for (const b of pool) {
+    r -= (b.weight || 1);
+    if (r <= 0) return b;
+  }
+  return pool[pool.length - 1] || BIOMES[0];
 }
 
 /** 某敌人会出现在哪些生态区 (供图鉴显示) */

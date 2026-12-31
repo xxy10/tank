@@ -3,8 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { ENEMY_DEFS, BOSS_DEFS, ELITE_ALIVE_CAP, eliteTierDef, difficultyAt, waveLabel, SPAWN_BATCH_MAX } from './enemyDefs.js';
-import { biomeAt } from './biomes.js';
-import { BASE_STATS, recomputeStats, drawThree, xpNeed, UPGRADE_MAP, ASC_MAP } from './upgrades.js';
+import { biomeById, randomNextBiome } from './biomes.js';
+import { BASE_STATS, recomputeStats, drawThree, drawCard, xpNeed, UPGRADE_MAP, ASC_MAP, RARITY } from './upgrades.js';
 import { sfx } from './audio.js';
 import { saveRun, loadRunData, clearRun } from './save.js';
 import { clamp, rand, dist2, TAU, fmtTime } from './util.js';
@@ -92,7 +92,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       time: 0, level: 1, xp: 0, xpNeed: 1, kills: 0, dmgDealt: 0,
       pendingLevels: 0, spawnTimer: 0.6, bossIndex: 0, bossTimer: 120,
       rerolls: 1, diff: difficultyAt(0), waveLabel: 'I', best: 0,
-      biomeId: 'wasteland', biomeName: '废土荒原',
+      biomeId: 'wasteland', biomeName: '沙海荒漠', sweepTimer: 35,
     },
     spawnCards: [],
     bonusPick: false,   // 当前选牌是否为宝箱等额外三选一 (不消耗 pendingLevels)
@@ -189,10 +189,13 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.run.bossIndex = 0; G.run.bossTimer = 120;
     G.run.rerolls = 1; G.run.diff = difficultyAt(0);
     G.run.waveLabel = waveLabel(0);
-    G.run.biomeId = 'wasteland'; G.run.biomeName = '废土荒原';
+    const startBio = biomeById('wasteland');
+    G.run.biomeId = startBio.id; G.run.biomeName = startBio.name;
+    G.run.sweepTimer = 35;
     G.bonusPick = false;
     G.spawnCards = [];
     G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
+    G._stageClear = false;
     G._powerRatio = 1; G._powerFactor = 1;
     G._powerFrom = 1; G._powerTo = 1; G._powerElapsed = POWER_RAMP_DUR;
     G.timeScale = 1;
@@ -208,6 +211,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     tank.root.position.set(0, 0, 0);
     tank.root.rotation.y = 0;
     world.setLowHp(0);
+    // 独立关卡舞台: 开局固定为沙海荒漠, 整张场景与主题道具立即切换
+    if (world.setBiome) world.setBiome(startBio.id, { instant: true, respawn: true, center: G.player.pos });
     setState('playing');
     sfx.select();
   }
@@ -231,8 +236,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     R.rerolls = data.rerolls || 1;
     R.diff = dynamicDiff();
     R.waveLabel = waveLabel(R.time);
-    const bio = biomeAt(p.pos.x, p.pos.z);
+    const bio = biomeById(data.biomeId || 'wasteland');
     R.biomeId = bio.id; R.biomeName = bio.name;
+    R.sweepTimer = data.sweepTimer != null ? data.sweepTimer : 32;
     G._revived = !!data.revived;
     G._powerRatio = data.powerRatio || 1;
     G._powerFactor = data.powerFactor || 1;
@@ -252,6 +258,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     R.rerolls = Math.max(R.rerolls, 0);
     tank.root.position.copy(p.pos);
     tank.root.rotation.y = p.yaw;
+    if (world.setBiome) world.setBiome(bio.id, { instant: true, respawn: true, center: p.pos });
     setState('playing');
     ui.toastBig('已恢复上次进度', `存活 ${fmtTime(R.time)} · Lv.${R.level}`);
     sfx.select();
@@ -338,19 +345,30 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     // 击杀经验随时间递增 (每 7 分钟 ×2), 保证后期升级速度跟得上敌人血量成长
     G.pickups.dropFromXP(e.pos.x, e.pos.z, Math.max(1, Math.round(e.xp * (1 + G.run.time / 420))));
     if (e.eliteTier > 0) {
-      const et = eliteTierDef(e.eliteTier);
-      if (Math.random() < et.drop) G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'chest');
+      // 精英必掉一张增益卡: 阶级越高, 史诗/传说/升华等稀有卡概率越大
+      G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'card', { boost: e.eliteTier, source: 'elite' });
     }
     if (e.isBoss) {
+      const bossCycle = Math.floor(R.bossIndex / BOSS_DEFS.length);
       G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'bigchest');
       G.pickups.spawnSpecial(e.pos.x + 1.5, e.pos.z, 'nuke');
+      // BOSS 必掉高稀有度增益卡: BOSS 序号越高 / 循环轮次越高, boost 越大 (越容易出史诗/传说/升华)
+      const cardBoost = Math.min(16, 2.6 + (R.bossIndex + 1) * 0.42 + bossCycle * 2.5);
+      G.pickups.spawnSpecial(e.pos.x - 1.7, e.pos.z, 'card', { boost: cardBoost, source: 'boss' });
       G.player.hp = Math.min(s.maxHp, G.player.hp + s.maxHp * 0.3);
       G.fx.dmgText(G.player.pos.x, 2.6, G.player.pos.z, '+30%', 'heal');
       // 下一只 Boss 在 120 秒后 (按当前时间推进, 不是绝对时间)
-      G.run.bossTimer = G.run.time + 120;
-      G.run.bossIndex++;
+      R.bossTimer = R.time + 120;
+      R.bossIndex++;
+      // 独立关卡: 每击败一位 BOSS, 随机切换到另一个生态区舞台 (地形/灯光/道具/主题敌群整体更换)
+      const nextBio = randomNextBiome(R.biomeId);
+      R.biomeId = nextBio.id; R.biomeName = nextBio.name;
+      if (world.setBiome) world.setBiome(nextBio.id, { respawn: true, center: G.player.pos });
+      world.flash(0.3);
+      world.shake(0.45);
+      G._stageClear = true; // 下一帧清场: 清除旧生态区残余敌人/弹幕/黑洞
       if (sfx.bigExplosion) sfx.bigExplosion();
-      ui.toastBig('BOSS 已被击毁', `${e.def.name} DOWN`);
+      ui.toastBig(`BOSS 已被击毁 · 进入${nextBio.name}`, `${e.def.name} DOWN · ${nextBio.sub}`);
     }
   }
 
@@ -462,7 +480,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   }
 
   // ---------------- 特殊掉落 ----------------
-  function onSpecial(kind, x, z) {
+  function onSpecial(kind, x, z, meta) {
     const s = G.stats;
     if (kind === 'heal') {
       G.player.hp = Math.min(s.maxHp, G.player.hp + s.maxHp * 0.25);
@@ -487,6 +505,17 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       world.flash(0.35);
       sfx.explosion(1.5);
       ui.toastBig('核弹清洗', 'NUKE SWEEP');
+    } else if (kind === 'card') {
+      // 精英/BOSS 掉落的增益卡: 直接获得一张随机强化卡 (阶级/轮次越高越容易出稀有卡)
+      const boost = (meta && meta.boost) || 1;
+      const def = drawCard(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, { boost });
+      if (def) {
+        applyCard(def);
+        const rar = (RARITY[def.rarity] && RARITY[def.rarity].name) || '';
+        ui.toastBig('获得增益卡', (rar ? rar + ' · ' : '') + def.name);
+        G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 0.6, r1: 2.6, dur: 0.45, color: def.rarity === 'r4' ? 0xff8a1e : (def.rarity === 'r3' ? 0x5ce1ff : 0xffd166), opacity: 0.7 });
+      }
+      sfx.select();
     } else if (kind === 'chest') {
       const ids = drawThree(G.upgrades, { stats: G.stats, run: { time: G.run.time } }, false, { chest: true });
       const def = ids[0];
@@ -517,16 +546,56 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     return 1 + Math.floor(Math.log(u) / Math.log(stack));
   }
 
+  /** 集群掠过事件: 一队快速敌人从随机方向直线穿过屏幕, 不追击不停留, 穿场后静默离场 */
+  function spawnSweepEvent() {
+    const R = G.run;
+    const bio = biomeById(R.biomeId);
+    const a = rand(TAU);
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const px = -dz, pz = dx; // 垂直方向: 队列横向展开
+    const offset = rand(7, -7); // 掠过路线与玩家的横向偏移 (0~7m, 大概率擦身而过)
+    const startDist = 38;
+    const cx = G.player.pos.x - dx * startDist + px * offset;
+    const cz = G.player.pos.z - dz * startDist + pz * offset;
+    const prefer = ['hornet', 'swarm_wasp', 'crawler', 'drone'];
+    const isUnlocked = (id) => {
+      const d = ENEMY_DEFS.find((x) => x.id === id);
+      return !d || d.unlock <= R.time;
+    };
+    let pool = prefer.filter((id) => bio.enemySet && bio.enemySet.has(id) && isUnlocked(id));
+    if (pool.length < 2) pool = prefer.filter(isUnlocked);
+    if (pool.length < 2) pool = ['crawler', 'drone'];
+    const n = 7 + Math.min(7, Math.floor(R.time / 140));
+    const speed = rand(17, 14.5);
+    const life = (startDist + 60) / speed;
+    const diff = R.diff;
+    for (let i = 0; i < n; i++) {
+      const id = pool[i % pool.length];
+      const row = Math.floor(i / 3);
+      const lat = ((i % 3) - 1) * 1.5 + (row % 2 ? 0.65 : 0);
+      const sx = cx - dx * row * 2.0 + px * lat;
+      const sz = cz - dz * row * 2.0 + pz * lat;
+      enemies.spawnSweeper(id, new THREE.Vector3(sx, 0, sz), dx, dz, speed * rand(1.06, 0.94), life + row * 0.1, diff);
+    }
+    if (ui.toastBig && !enemies.bossActive()) ui.toastBig('敌群正在掠过', 'SWARM SWEEP · 直线穿场');
+  }
+
   function spawner(dt) {
     const R = G.run;
     R.diff = dynamicDiff();
     R.waveLabel = waveLabel(R.time);
+    // 偶尔出现集群掠过事件 (约 26~42 秒一次, 后期略频繁)
+    R.sweepTimer -= dt;
+    if (R.sweepTimer <= 0) {
+      R.sweepTimer = Math.max(16, rand(42, 26) - Math.min(10, R.time / 120));
+      spawnSweepEvent();
+    }
     R.spawnTimer -= dt;
     if (R.spawnTimer <= 0) {
       R.spawnTimer = R.diff.interval;
       const n = Math.min(SPAWN_BATCH_MAX, R.diff.batch + (Math.random() < 0.3 ? 1 : 0));
       const R2 = R.diff;
-      const bio = biomeAt(G.player.pos.x, G.player.pos.z);
+      const bio = biomeById(R.biomeId);
       let eliteLive = enemies.eliteCount ? enemies.eliteCount() : 0;
       for (let i = 0; i < n; i++) {
         if (enemies.aliveCount() >= R2.cap) break;
@@ -561,16 +630,18 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  // 生成权重缓存: 解锁数量 + 当前生态区不变时复用 (避免每次刷怪都 filter/map 分配)
-  const spawnCache = { count: -1, biome: '', defs: [], weights: [], total: 0 };
+  // 生成权重缓存: 解锁数量 + 当前生态区 + 时间段不变时复用 (避免每次刷怪都 filter/map 分配)
+  const spawnCache = { count: -1, biome: '', bucket: -1, defs: [], weights: [], total: 0 };
   function pickSpawnDef(biome) {
     const t = G.run.time;
     const biomeId = biome ? biome.id : '';
     let unlocked = 0;
     for (const d of ENEMY_DEFS) if (d.unlock <= t) unlocked++;
-    if (unlocked !== spawnCache.count || biomeId !== spawnCache.biome) {
+    const bucket = Math.floor(t / 15); // 远程敌人前 3 分钟逐步提高出现权重
+    if (unlocked !== spawnCache.count || biomeId !== spawnCache.biome || bucket !== spawnCache.bucket) {
       spawnCache.count = unlocked;
       spawnCache.biome = biomeId;
+      spawnCache.bucket = bucket;
       const fill = (set) => {
         spawnCache.defs.length = 0;
         spawnCache.weights.length = 0;
@@ -579,7 +650,11 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
           if (d.unlock > t) continue;
           if (set && !set.has(d.id)) continue;
           let w = 1 / (1 + d.unlock / 120); // 越晚解锁权重略降
-          if (d.behavior === 'charger' || d.behavior === 'mortar' || d.behavior === 'beam') w *= 1.15;
+          const isShooter = d.behavior === 'ranged' || d.behavior === 'stationary'
+            || d.behavior === 'mortar' || d.behavior === 'beam' || d.behavior === 'bomber';
+          // 投射类敌人前期出现更少 (随时间逐步恢复权重), 避免开局被弹幕淹没
+          if (isShooter) w *= (0.45 + 0.55 * Math.min(1, t / 200)) * 0.85;
+          if (d.behavior === 'charger') w *= 1.1;
           spawnCache.defs.push(d);
           spawnCache.weights.push(w);
           spawnCache.total += w;
@@ -714,18 +789,18 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       // 定期自动存档 (暂停/切后台会再存一次, 中途退出最多丢 5 秒进度)
       G._saveT = (G._saveT || 0) + dtRaw;
       if (G._saveT > 5) { G._saveT = 0; saveRun(G); }
-      // 生态区切换: 提示新地形并切换对应主题敌群 (刷怪器读取玩家当前生态区)
-      const bio = biomeAt(G.player.pos.x, G.player.pos.z);
-      if (bio.id !== R.biomeId) {
-        R.biomeId = bio.id;
-        R.biomeName = bio.name;
-        ui.toastBig(bio.name, bio.sub + ' · 主题敌群出现');
+      // BOSS 击毁后的换场清场 (清掉旧生态区残留敌人/弹幕/黑洞; 道具与地面已随 setBiome 切换)
+      if (G._stageClear) {
+        G._stageClear = false;
+        enemies.clearAll();
+        projectiles.clear();
+        blackholes.length = 0;
       }
       updatePlayer(dt);
       G.weapons.update(G, dt);
       G.enemies.update(dt * enemyScale, G.player.pos, 1.2, G.player.yaw);
       G.projectiles.update(dt, G.player.pos, G.stats);
-      G.pickups.update(dt, G.player.pos, G.stats.pickup, (v) => addXp(v * G.stats.xpGain), onSpecial);
+      G.pickups.update(dt, G.player.pos, G.stats.pickup, (v) => addXp(v * G.stats.xpGain), onSpecial, G.player.yaw);
       if (G.state === 'playing') spawner(dtRaw);
 
       // 低血量警示
@@ -831,6 +906,15 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       if (def) applyCard(def);
     },
     debugTime(t) { G.run.time = t; G.run.diff = dynamicDiff(); },
+    debugBiome(id) {
+      const bio = biomeById(id);
+      G.run.biomeId = bio.id; G.run.biomeName = bio.name;
+      if (world.setBiome) world.setBiome(bio.id, { respawn: true, center: G.player.pos });
+      G._stageClear = true;
+      ui.toastBig(bio.name, bio.sub + ' · 主题敌群');
+      return bio.id;
+    },
+    debugSweep() { spawnSweepEvent(); },
     debugPower: () => ({ ratio: G._powerRatio, from: G._powerFrom, target: G._powerTo, factor: G._powerFactor, elapsed: G._powerElapsed, hpS: dynamicDiff().hpS }),
     debugGod() { G.player.hp = G.stats.maxHp; G.player.iframe = 999; },
     debugKillAll() {

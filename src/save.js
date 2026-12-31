@@ -19,6 +19,7 @@ export function saveRun(G) {
     hp: p.hp, shield: p.shield, yaw: p.yaw,
     pos: [Math.round(p.pos.x * 10) / 10, Math.round(p.pos.z * 10) / 10],
     revived: !!G._revived,
+    biomeId: G.run.biomeId, sweepTimer: G.run.sweepTimer,
     powerRatio: G._powerRatio, powerFactor: G._powerFactor,
     powerFrom: G._powerFrom, powerTo: G._powerTo, powerElapsed: G._powerElapsed,
     upgrades: [...G.upgrades.entries()],

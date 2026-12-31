@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ENEMY_DEFS, eliteTierDef, difficultyAt } from './enemyDefs.js';
 import { buildEnemyMesh } from './enemyMeshes.js';
+import { triggerEnemyAttack, updateEnemyAnimation, beginEnemyFrame } from './enemyModels.js';
 import { rand, randInt, TAU, SpatialHash } from './util.js';
 
 // 精英光环 (脚下颜色环, 数量=精英阶级): 与模型同组缩放, 共享几何/材质
@@ -48,6 +49,7 @@ export function createEnemySystem(world, fx, hooks) {
         const rr = def.radius * (1.28 + k * 0.2);
         ring.scale.set(rr, rr, rr);
         ring.position.y = 0.05 + k * 0.025;
+        ring.userData.eliteRing = true;
         mesh.add(ring);
       }
     }
@@ -70,7 +72,16 @@ export function createEnemySystem(world, fx, hooks) {
       touchCd: 0,
       slowT: 0, slowF: 0, burnT: 0, burnDps: 0, stunT: 0,
       knockX: 0, knockZ: 0,
-      cd: rand(0.5, 0), bob: rand(TAU),
+      // 投射类敌人出场后先等待一个完整攻击间隔 (不再一露面就齐射)
+      cd: (() => {
+        const b = def.behavior;
+        if (b === 'ranged' || b === 'stationary' || b === 'mortar') {
+          return (def.ranged ? def.ranged.cd : 2.5) * rand(1.2, 0.8) + rand(1.0, 0.3);
+        }
+        if (b === 'beam') return def.beamCd * rand(1.2, 0.9) + rand(0.6, 0.1);
+        return rand(0.5, 0);
+      })(),
+      bob: rand(TAU),
       shieldHp: def.shield ?? 0,
       shieldRegen: def.shieldRegen ?? 0,
       chargeT: 0, windT: 0,
@@ -89,6 +100,16 @@ export function createEnemySystem(world, fx, hooks) {
     const def = ENEMY_DEFS.find((d) => d.id === defId);
     if (!def) return null;
     return spawnFromDef(def, pos, elite, diff);
+  }
+
+  /** 集群掠过事件: 沿固定方向直线穿过战场, 不追击不攻击, 穿出视野后自动消失 */
+  function spawnSweeper(defId, pos, dx, dz, speed, life, diff) {
+    const e = spawnEnemy(defId, pos, false, diff);
+    if (!e) return null;
+    e.sweep = { dx, dz, speed, life, t: 0 };
+    e.speed = speed;
+    e.cd = 999;
+    return e;
   }
 
   function spawnBoss(def, pos) {
@@ -149,6 +170,9 @@ export function createEnemySystem(world, fx, hooks) {
     if (e.dead) return;
     e.dead = true;
     const pos = e.pos;
+    if (e.mesh && e.mesh.userData && e.mesh.userData.rig) {
+      try { e.mesh.userData.rig.mixer.stopAllAction(); } catch (err) {}
+    }
     scene.remove(e.mesh);
     const idx = list.indexOf(e);
     if (idx >= 0) list.splice(idx, 1);
@@ -227,6 +251,7 @@ export function createEnemySystem(world, fx, hooks) {
   // ---------------- 远程开火 ----------------
   function fireRanged(e, nx, nz) {
     const R = e.def.ranged;
+    triggerEnemyAttack(e.mesh, R.burst > 2 ? 'heavy' : 'ranged');
     const burst = R.burst || 1;
     const delay = R.burstDelay || 0.12;
     for (let k = 0; k < burst; k++) {
@@ -251,8 +276,18 @@ export function createEnemySystem(world, fx, hooks) {
       bossTimers.set(e, t);
     }
     t.t -= dt;
-    e.pos.x += nx * e.speed * dt * 0.6;
-    e.pos.z += nz * e.speed * dt * 0.6;
+    // BOSS 冲撞计时 (与普通冲锋怪一致: 到时结束并恢复接触伤害)
+    if (e.chargeT > 0) {
+      e.chargeT -= dt;
+      if (e.chargeT <= 0) {
+        e.touch = e._chargeRestore != null ? e._chargeRestore : e.def.touch;
+        delete e._chargeRestore;
+      }
+    }
+    if (e.chargeT <= 0) {
+      e.pos.x += nx * e.speed * dt * 0.6;
+      e.pos.z += nz * e.speed * dt * 0.6;
+    }
     if (t.t > 0) return;
 
     const step = cycle[t.idx];
@@ -260,6 +295,13 @@ export function createEnemySystem(world, fx, hooks) {
     t.t = step.cd * rand(1.15, 0.85);
     const ex = e.pos.x, ez = e.pos.z;
     const colA = e.def.colorA;
+    // 按招式类型播放对应攻击动画
+    const atkKind = step.kind === 'summon' ? 'summon'
+      : step.kind === 'slam' ? 'slam'
+      : step.kind === 'beams' ? 'beam'
+      : step.kind === 'charge' ? 'charge'
+      : 'ranged';
+    triggerEnemyAttack(e.mesh, atkKind);
 
     if (step.kind === 'slam') {
       hooksRef.shockwave(ex, ez, { radius: 6.5, dmg: 16 });
@@ -397,6 +439,7 @@ export function createEnemySystem(world, fx, hooks) {
   // ---------------- 主更新 ----------------
   function update(dt, playerPos, playerRadius, playerYaw) {
     const yaw = playerYaw || 0;
+    const mixerDt = beginEnemyFrame(dt); // 骨骼片段 30Hz 步进 (程序化动作仍逐帧)
     for (let i = list.length - 1; i >= 0; i--) {
       const e = list[i];
       if (e.dead) continue;
@@ -429,8 +472,13 @@ export function createEnemySystem(world, fx, hooks) {
           const lift = e.def.flying ? 0.5 : 0;
           e.mesh.position.y = e.pos.y + Math.sin(e.bob) * 0.06 + lift * (1 - Math.max(0, e.stateT / 0.35));
           e.mesh.rotation.y += dt * 2;
+          updateEnemyAnimation(e.mesh, dt, false, 0, e.def.flying, mixerDt);
         }
-        if (e.stateT <= 0) e.state = 'active';
+        if (e.stateT <= 0) {
+          e.state = 'active';
+          // 出生旋转结束后把朝向拉回面向玩家 (避免转向跳变)
+          e.mesh.rotation.y = Math.atan2(playerPos.x - e.pos.x, playerPos.z - e.pos.z);
+        }
         continue;
       }
 
@@ -439,7 +487,10 @@ export function createEnemySystem(world, fx, hooks) {
         e.bob += dt * 3;
         e.vx = 0; e.vz = 0;
         resolveTankCollision(e, playerPos, yaw); // 被麻痹时也要被车体推开
-        if (e.mesh) e.mesh.position.set(e.pos.x, e.pos.y + Math.sin(e.bob) * 0.05, e.pos.z);
+        if (e.mesh) {
+          e.mesh.position.set(e.pos.x, e.pos.y + Math.sin(e.bob) * 0.05, e.pos.z);
+          updateEnemyAnimation(e.mesh, dt, false, 0, e.def.flying, mixerDt);
+        }
         continue;
       }
 
@@ -453,7 +504,11 @@ export function createEnemySystem(world, fx, hooks) {
       let mvx = 0, mvz = 0;
       const beh = e.def.behavior;
 
-      if (beh === 'chaser') {
+      if (e.sweep) {
+        // 集群掠过: 保持直线队形, 不转向不攻击
+        e.sweep.t += dt;
+        mvx = e.sweep.dx; mvz = e.sweep.dz;
+      } else if (beh === 'chaser') {
         mvx = nx; mvz = nz;
       } else if (beh === 'charger') {
         if (e.chargeT > 0) {
@@ -465,10 +520,12 @@ export function createEnemySystem(world, fx, hooks) {
           if (e.windT <= 0) {
             e.chargeT = e.def.chargeTime;
             e.chargeDirX = nx; e.chargeDirZ = nz;
+            triggerEnemyAttack(e.mesh, 'charge');
           }
         } else if (dpd < 9 && e.cd <= 0) {
           e.windT = e.def.windup;
           e.cd = 4 + rand(1.5, 0);
+          triggerEnemyAttack(e.mesh, 'windup');
         } else {
           mvx = nx; mvz = nz;
         }
@@ -476,7 +533,7 @@ export function createEnemySystem(world, fx, hooks) {
         const side = Math.sin(e.bob * 0.7);
         mvx = nx + (-nz) * side * 0.9;
         mvz = nz + nx * side * 0.9;
-        if (dpd < 4.5 && e.cd <= 0 && e.state !== 'dive') { e.state = 'dive'; e.stateT = 0.45; }
+        if (dpd < 4.5 && e.cd <= 0 && e.state !== 'dive') { e.state = 'dive'; e.stateT = 0.45; triggerEnemyAttack(e.mesh, 'charge'); }
         if (e.state === 'dive') {
           e.stateT -= dt;
           mvx = nx * 2.2; mvz = nz * 2.2;
@@ -497,6 +554,7 @@ export function createEnemySystem(world, fx, hooks) {
         if (dpd < e.def.ranged.range && e.cd <= 0) {
           e.cd = e.def.ranged.cd;
           if (e.def.ranged.radial) {
+            triggerEnemyAttack(e.mesh, 'heavy');
             const radial = e.def.ranged.radial;
             const dmg = e.def.ranged.dmg, speed = e.def.ranged.speed;
             for (let k = 0; k < radial; k++) {
@@ -526,6 +584,7 @@ export function createEnemySystem(world, fx, hooks) {
             let minions = 0;
             for (const o of list) if (o.def.id === e.def.summon.id) minions++;
             if (minions < e.def.summon.cap) {
+              triggerEnemyAttack(e.mesh, 'summon');
               for (let k = 0; k < e.def.summon.n; k++) {
                 const a = rand(TAU), r = rand(2.5, 0.8);
                 spawnEnemy(e.def.summon.id, new THREE.Vector3(e.pos.x + Math.cos(a) * r, 0, e.pos.z + Math.sin(a) * r), false, { hpS: 1, spdS: 1, dmgS: 1 });
@@ -537,6 +596,7 @@ export function createEnemySystem(world, fx, hooks) {
         e.cd -= dt;
         if (dpd < e.def.ranged.range && e.cd <= 0 && dpd > 3) {
           e.cd = e.def.ranged.cd;
+          triggerEnemyAttack(e.mesh, 'heavy');
           const n = e.def.ranged.shots;
           for (let k = 0; k < n; k++) {
             const lead = rand(1.4, -1.4);
@@ -553,6 +613,7 @@ export function createEnemySystem(world, fx, hooks) {
         e.dropCd = (e.dropCd != null ? e.dropCd : rand(1, 0)) - dt;
         if (e.dropCd <= 0) {
           e.dropCd = e.def.dropCd;
+          triggerEnemyAttack(e.mesh, 'ranged');
           hooksRef.mortarShot(e.pos.x, e.pos.z, playerPos.x, playerPos.z, e.def.bombDmg, e.def.bombRadius);
         }
       } else if (beh === 'mine_layer') {
@@ -560,6 +621,7 @@ export function createEnemySystem(world, fx, hooks) {
         e.mineCd = (e.mineCd != null ? e.mineCd : rand(1, 0)) - dt;
         if (e.mineCd <= 0) {
           e.mineCd = e.def.mineCd;
+          triggerEnemyAttack(e.mesh, 'summon');
           hooksRef.dropMine(e.pos.x, e.pos.z);
         }
       } else if (beh === 'beam') {
@@ -567,10 +629,12 @@ export function createEnemySystem(world, fx, hooks) {
         if (e.cd <= 0) {
           e.cd = e.def.beamCd;
           e.windT = e.def.beamWindup;
+          triggerEnemyAttack(e.mesh, 'windup');
         }
         if (e.windT > 0) {
           e.windT -= dt;
           if (e.windT <= 0) {
+            triggerEnemyAttack(e.mesh, 'beam');
             hooksRef.laserBeam(e.pos, { dmg: e.def.beamDmg, range: e.def.beamRange, color: 0xff2244 });
           }
         }
@@ -580,6 +644,7 @@ export function createEnemySystem(world, fx, hooks) {
         mvx = nx; mvz = nz;
         if (e.blinkCd <= 0 && dpd > 4) {
           e.blinkCd = e.def.blinkCd;
+          triggerEnemyAttack(e.mesh, 'charge');
           const a = rand(TAU), r = rand(e.def.blinkDist, 2);
           const col = e.def.type === 'mech' ? 0x5ce1ff : 0xb46bff;
           fx.ring(e.pos.x, e.pos.z, { r0: e.radius, r1: 2.2, color: col, opacity: 0.8 });
@@ -598,14 +663,30 @@ export function createEnemySystem(world, fx, hooks) {
       // 移动
       const prevX = e.pos.x, prevZ = e.pos.z;
       const pm = e.def.flying ? 0.55 : 1;
-      if (e.chargeT <= 0 && e.windT <= 0) {
+      if (e.sweep) {
+        // 直线掠场 (不受飞行减速影响)
+        e.pos.x += e.sweep.dx * e.sweep.speed * dt;
+        e.pos.z += e.sweep.dz * e.sweep.speed * dt;
+        // 穿出视野 / 超时后静默离场, 不在画面里滞留
+        if (e.sweep.t > e.sweep.life || (e.sweep.t > 0.8 && Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) > 56)) {
+          if (e.mesh && e.mesh.userData && e.mesh.userData.rig) {
+            try { e.mesh.userData.rig.mixer.stopAllAction(); } catch (err) {}
+          }
+          scene.remove(e.mesh);
+          e.dead = true;
+          list.splice(i, 1);
+          continue;
+        }
+      } else if (e.chargeT <= 0 && e.windT <= 0) {
         const il = Math.hypot(mvx, mvz);
         if (il > 0.01) { mvx /= il; mvz /= il; }
         e.pos.x += mvx * spd * dt * pm;
         e.pos.z += mvz * spd * dt * pm;
       } else if (e.chargeT > 0) {
-        e.pos.x += e.chargeDirX * e.def.chargeSpeed * dt;
-        e.pos.z += e.chargeDirZ * e.def.chargeSpeed * dt;
+        // BOSS 数据没有 chargeSpeed 字段, 回退到自身移速的 4.5 倍
+        const cspd = e.def.chargeSpeed || (e.def.behavior === 'boss' ? e.speed * 4.5 : 6);
+        e.pos.x += e.chargeDirX * cspd * dt;
+        e.pos.z += e.chargeDirZ * cspd * dt;
       }
       if (e.knockX !== 0 || e.knockZ !== 0) {
         e.pos.x += e.knockX * dt;
@@ -615,8 +696,9 @@ export function createEnemySystem(world, fx, hooks) {
         e.knockZ *= decay;
       }
 
-      // 坦克碰撞箱: 敌人不能穿进车体, 沿车体表面滑动
-      const tankGap = resolveTankCollision(e, playerPos, yaw);
+      // 坦克碰撞箱: 敌人不能穿进车体, 沿车体表面滑动;
+      // 掠场集群保持直线穿过 (不推挤不卡住), 但仍按间隙判定接触伤害
+      const tankGap = e.sweep ? tankGapAt(e.pos.x, e.pos.z, e.radius, playerPos, yaw) : resolveTankCollision(e, playerPos, yaw);
       // 记录实际速度 (供武器预判提前量)
       if (dt > 1e-4) { e.vx = (e.pos.x - prevX) / dt; e.vz = (e.pos.z - prevZ) / dt; }
 
@@ -626,18 +708,36 @@ export function createEnemySystem(world, fx, hooks) {
         const lift = e.def.flying ? 0.5 : 0;
         const wob = e.def.flying ? 0.12 : 0.04;
         e.mesh.position.set(e.pos.x, e.pos.y + lift + Math.sin(e.bob * 1.7) * wob, e.pos.z);
-        const targetYaw = Math.atan2(-mvx, -mvz);
-        if (mvx !== 0 || mvz !== 0) e.mesh.rotation.y = targetYaw;
+        // GLB 模型统一以 +Z 为正面: 近战/冲锋朝移动方向, 远程/炮台/BOSS 面向玩家
+        let targetYaw;
+        const facePlayer = beh === 'ranged' || beh === 'stationary' || beh === 'mortar'
+          || beh === 'beam' || beh === 'summoner' || (beh === 'boss' && !(e.chargeT > 0));
+        if (e.chargeT > 0 && e.chargeDirX !== undefined) targetYaw = Math.atan2(e.chargeDirX, e.chargeDirZ);
+        else if (facePlayer) targetYaw = Math.atan2(nx, nz);
+        else if (mvx !== 0 || mvz !== 0) targetYaw = Math.atan2(mvx, mvz);
+        else targetYaw = Math.atan2(nx, nz);
+        // 平滑转身 (短角插值), 避免朝向瞬间跳变
+        let dyaw = targetYaw - e.mesh.rotation.y;
+        while (dyaw > Math.PI) dyaw -= TAU;
+        while (dyaw < -Math.PI) dyaw += TAU;
+        const turnK = e.chargeT > 0 ? 16 : (beh === 'ranged' || beh === 'stationary' || beh === 'mortar' || beh === 'beam' ? 10 : 9);
+        e.mesh.rotation.y += dyaw * Math.min(1, dt * turnK);
         if (e.def.behavior === 'boss') {
           for (const c of e.mesh.children) {
             if (c.userData.ring) c.rotation.z += dt * 0.9;
           }
         }
+        // 移动/攻击动画: 按实际位移速度驱动步态与攻击动作
+        const movedSpd = dt > 1e-4 ? Math.hypot(e.vx, e.vz) : 0;
+        const movingNow = movedSpd > 0.35;
+        const speedNorm = movedSpd / Math.max(0.8, e.def.speed || 1);
+        updateEnemyAnimation(e.mesh, dt, movingNow, speedNorm, e.def.flying, mixerDt);
       }
 
       // 接触伤害 (按到车体碰撞箱的间隙判定)
       if (e.touch > 0 && e.touchCd <= 0 && tankGap < 0.35) {
         e.touchCd = 0.7;
+        triggerEnemyAttack(e.mesh, 'melee');
         hooksRef.onTouch(e);
       }
     }
@@ -674,6 +774,10 @@ export function createEnemySystem(world, fx, hooks) {
             const push = (minD - d) * 0.5;
             const px = (dx / d) * push;
             const pz = (dz / d) * push;
+            // 掠场集群保持直线队形, 只把普通敌人推开
+            if (e.sweep && o.sweep) continue;
+            if (e.sweep) { o.pos.x -= px * 2; o.pos.z -= pz * 2; continue; }
+            if (o.sweep) { e.pos.x += px * 2; e.pos.z += pz * 2; continue; }
             e.pos.x += px; e.pos.z += pz;
             o.pos.x -= px; o.pos.z -= pz;
           }
@@ -686,6 +790,7 @@ export function createEnemySystem(world, fx, hooks) {
     list,
     get boss() { return boss; }, // 实时引用 (不能用快照)
     spawn: spawnEnemy,
+    spawnSweeper,
     setHooks: (h) => { hooksRef = h; },
     spawnBoss,
     ringPos,

@@ -248,7 +248,7 @@ export function enemyCodexInfo(def, isBoss) {
   const biomeTxt = isBoss ? '全地形轮换降临' : `出没地形：${biomeNamesOf(def.id).join(' / ') || '全地形'}`;
   const e1 = eliteTierDef(1), e2 = eliteTierDef(2), e3 = eliteTierDef(3);
   const eliteTxt = isBoss ? null
-    : `精英怪会按概率出现且词条可叠加晋升，阶级无上限：精英（体型 ×${e1.scale.toFixed(2)}、血量 ×${e1.hp}）→ 强精英（×${e2.scale.toFixed(2)}、×${Math.round(e2.hp)}）→ 领主（×${e3.scale.toFixed(2)}、×${Math.round(e3.hp)}）→ 超阶领主……每叠加一阶，体型、血量、伤害与经验继续提高；同屏精英数量上限 ${ELITE_ALIVE_CAP} 只，阶级越高掉落宝箱概率越高。`;
+    : `精英怪会按概率出现且词条可叠加晋升，阶级无上限：精英（体型 ×${e1.scale.toFixed(2)}、血量 ×${e1.hp}）→ 强精英（×${e2.scale.toFixed(2)}、×${Math.round(e2.hp)}）→ 领主（×${e3.scale.toFixed(2)}、×${Math.round(e3.hp)}）→ 超阶领主……每叠加一阶，体型、血量、伤害与经验继续提高；同屏精英数量上限 ${ELITE_ALIVE_CAP} 只；精英被击败后必掉一张增益卡，阶级越高越容易开出史诗/传说/升华等稀有卡。`;
 
   return {
     role: info.role,

@@ -253,7 +253,7 @@ export function createUI() {
       const R = run.run;
       const P = run.player;
       setText(el.timer, fmtTime(R.time));
-      setText(el.waveLabel, `威胁等级 ${R.waveLabel}${R.biomeName ? ' · ' + R.biomeName : ''}`);
+      setText(el.waveLabel, `${R.biomeName ? R.biomeName + ' · ' : ''}威胁 ${R.waveLabel}`);
       setText(el.kills, fmt(R.kills));
       const danger = R.diff.dmgS;
       setText(el.danger, '×' + danger.toFixed(1));
@@ -277,7 +277,7 @@ export function createUI() {
       const boss = run.enemies.bossActive ? run.enemies.bossActive() : null;
       if (boss) {
         el.bossBar.classList.remove('hidden');
-        setText(el.bossName, `${boss.def.name} · ${boss.def.sub}`);
+        setText(el.bossName, boss.def.name);
         el.bossFill.style.width = (Math.max(0, boss.hp / boss.maxHp) * 100).toFixed(1) + '%';
       } else {
         el.bossBar.classList.add('hidden');
