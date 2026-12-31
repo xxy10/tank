@@ -380,7 +380,7 @@ export function createUI() {
       if (!el.cards) return;
       const cards = el.cards.querySelectorAll('.card');
       if (!cards.length) return;
-      ui._cardFocus = ((ui._cardFocus || 0) + d + cards.length) % cards.length;
+      ui._cardFocus = Math.max(0, Math.min(cards.length - 1, (ui._cardFocus || 0) + d));
       ui.applyCardFocus();
     },
 

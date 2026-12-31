@@ -38,8 +38,8 @@ export function createGamepad() {
       const b = gp.buttons;
       if (b[14] && b[14].pressed) x -= 1;
       if (b[15] && b[15].pressed) x += 1;
-      if (b[12] && b[12].pressed) y += 1;
-      if (b[13] && b[13].pressed) y -= 1;
+      if (b[12] && b[12].pressed) y -= 1; // 十字键上 = 摇杆上 (-1)
+      if (b[13] && b[13].pressed) y += 1; // 十字键下 = 摇杆下 (+1)
     }
     state.moveX = x;
     state.moveY = y;

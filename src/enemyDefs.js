@@ -22,8 +22,8 @@ export function eliteTierDef(tier) {
   if (n > 512) {
     const k = n - 1;
     return {
-      id: n, name: `超阶精英 Lv.${n}`, scale: Math.min(2.2, 1.25 + 0.16 * k), hp: 3.5 * Math.pow(1.75, k),
-      dmg: 1.3 * Math.pow(1.17, k), xp: 4 * Math.pow(1.9, k),
+      id: n, name: `超阶精英 Lv.${n}`, scale: Math.min(2.2, 1.25 + 0.16 * k), hp: 2.6 * Math.pow(1.55, k),
+      dmg: 1.2 * Math.pow(1.13, k), xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(n - 1) % ELITE_AURA_COLORS.length], drop: 1,
     };
@@ -37,8 +37,8 @@ export function eliteTierDef(tier) {
       // 阶级仍然无上限 (血量/伤害/经验继续指数增长), 但视觉/碰撞体型封顶在 2.2 倍,
       // 避免高阶精英大到遮挡整个屏幕
       scale: Math.min(2.2, 1.25 + 0.16 * k),
-      hp: 3.5 * Math.pow(1.75, k),
-      dmg: 1.3 * Math.pow(1.17, k),
+      hp: 2.6 * Math.pow(1.55, k),
+      dmg: 1.2 * Math.pow(1.13, k),
       xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(i - 1) % ELITE_AURA_COLORS.length],
@@ -50,23 +50,23 @@ export function eliteTierDef(tier) {
 
 export const ENEMY_DEFS = [
   // ---------------- 怪物 ----------------
-  { id: 'crawler',      name: '爬行虫',     type: 'monster', unlock: 0,   hp: 8,    speed: 4.4, radius: 0.45, touch: 6,  xp: 1,  behavior: 'chaser' },
+  { id: 'crawler',      name: '爬行虫',     type: 'monster', unlock: 0,   hp: 8,    speed: 3.8, radius: 0.45, touch: 6,  xp: 1,  behavior: 'chaser' },
   { id: 'mutant',       name: '变异体',     type: 'monster', unlock: 0,   hp: 24,   speed: 3.8, radius: 0.70, touch: 10, xp: 2,  behavior: 'chaser' },
   { id: 'spitter',      name: '喷吐者',     type: 'monster', unlock: 35,  hp: 26,   speed: 2.9, radius: 0.60, touch: 0,  xp: 3,  behavior: 'ranged', ranged: { range: 11, cd: 2.9, dmg: 7,  speed: 8.5 } },
   { id: 'splitter',     name: '分裂虫',     type: 'monster', unlock: 50,  hp: 40,   speed: 3.6, radius: 0.70, touch: 9,  xp: 3,  behavior: 'splitter', splits: 'crawler', splitN: 2 },
   { id: 'bloater',      name: '肿胀体',     type: 'monster', unlock: 60,  hp: 70,   speed: 2.1, radius: 1.00, touch: 12, xp: 5,  behavior: 'exploder', explodes: { radius: 2.6, dmg: 14 } },
-  { id: 'stalker',      name: '潜行者',     type: 'monster', unlock: 90,  hp: 30,   speed: 4.4, radius: 0.50, touch: 9,  xp: 3,  behavior: 'flanker' },
+  { id: 'stalker',      name: '潜行者',     type: 'monster', unlock: 90,  hp: 30,   speed: 3.8, radius: 0.50, touch: 9,  xp: 3,  behavior: 'flanker' },
   { id: 'toxic_moth',   name: '毒蛾',       type: 'monster', unlock: 165, hp: 22,   speed: 4.2, radius: 0.50, touch: 7,  xp: 3,  behavior: 'ranged', flying: true, ranged: { range: 9.5, cd: 3.9, dmg: 5, speed: 7, burst: 2, burstDelay: 0.18 } },
   { id: 'brood',        name: '孵化母虫',   type: 'monster', unlock: 130, hp: 160,  speed: 1.5, radius: 1.20, touch: 8,  xp: 9,  behavior: 'summoner', summon: { id: 'crawler', n: 3, cd: 5, cap: 8 } },
   { id: 'bone_spiker',  name: '骨刺兽',     type: 'monster', unlock: 245, hp: 90,   speed: 0,    radius: 0.80, touch: 0,  xp: 6,  behavior: 'stationary', ranged: { range: 14, cd: 3.9, dmg: 5, speed: 10, radial: 6 } },
-  { id: 'alpha_hound',  name: '猎犬',       type: 'monster', unlock: 160, hp: 60,   speed: 4.8, radius: 0.60, touch: 14, xp: 4,  behavior: 'charger', chargeSpeed: 9.5, windup: 0.7, chargeTime: 1.6, chargeDmg: 22 },
-  { id: 'wraith',       name: '幽影虫',     type: 'monster', unlock: 210, hp: 60,   speed: 4.2, radius: 0.60, touch: 12, xp: 5,  behavior: 'blink', blinkCd: 3.2, blinkDist: 5.5 },
+  { id: 'alpha_hound',  name: '猎犬',       type: 'monster', unlock: 160, hp: 60,   speed: 4.1, radius: 0.60, touch: 14, xp: 4,  behavior: 'charger', chargeSpeed: 6.0, windup: 1.0, chargeTime: 1.0, chargeDmg: 22 },
+  { id: 'wraith',       name: '幽影虫',     type: 'monster', unlock: 210, hp: 60,   speed: 3.8, radius: 0.60, touch: 12, xp: 5,  behavior: 'blink', blinkCd: 3.2, blinkDist: 5.5 },
   { id: 'armored_crab', name: '装甲蟹',     type: 'monster', unlock: 190, hp: 90,   speed: 2.3, radius: 1.00, touch: 16, xp: 7,  behavior: 'chaser', armor: 0.4 },
   { id: 'hive_grub',    name: '巢穴幼虫',   type: 'monster', unlock: 240, hp: 120,  speed: 2.8, radius: 1.10, touch: 14, xp: 9,  behavior: 'splitter', splits: 'crawler', splitN: 3 },
-  { id: 'colossus',     name: '巨像虫',     type: 'monster', unlock: 300, hp: 300,  speed: 1.8, radius: 1.80, touch: 30, xp: 25, behavior: 'charger', chargeSpeed: 8, windup: 1.0, chargeTime: 2.0, chargeDmg: 40, mini: true },
+  { id: 'colossus',     name: '巨像虫',     type: 'monster', unlock: 300, hp: 300,  speed: 1.8, radius: 1.80, touch: 30, xp: 25, behavior: 'charger', chargeSpeed: 5.2, windup: 1.2, chargeTime: 1.4, chargeDmg: 40, mini: true },
   { id: 'acid_spitter', name: '酸蚀喷吐者', type: 'monster', unlock: 55,  hp: 34,   speed: 2.6, radius: 0.65, touch: 0,  xp: 4,  behavior: 'ranged', ranged: { range: 10, cd: 3.1, dmg: 6, speed: 8, aoe: 1.6, aoeDmg: 4 } },
   { id: 'lava_worm',    name: '熔岩虫',     type: 'monster', unlock: 55,  hp: 55,   speed: 3.0, radius: 0.80, touch: 0,  xp: 5,  behavior: 'exploder', explodes: { radius: 3.2, dmg: 20 } },
-  { id: 'slag_brute',   name: '熔渣巨兽',   type: 'monster', unlock: 75,  hp: 130,  speed: 1.9, radius: 1.15, touch: 18, xp: 8,  behavior: 'charger', chargeSpeed: 7, windup: 0.9, chargeTime: 1.8, chargeDmg: 30, armor: 0.25 },
+  { id: 'slag_brute',   name: '熔渣巨兽',   type: 'monster', unlock: 75,  hp: 130,  speed: 1.8, radius: 1.15, touch: 18, xp: 8,  behavior: 'charger', chargeSpeed: 5.2, windup: 1.1, chargeTime: 1.3, chargeDmg: 30, armor: 0.25 },
   { id: 'hornet',       name: '毒蜂',       type: 'monster', unlock: 110, hp: 8,    speed: 7.2, radius: 0.32, touch: 5,  xp: 1,  behavior: 'chaser', flying: true, swarm: 5 },
   { id: 'arc_dragonfly',name: '电弧蜻蜓',   type: 'monster', unlock: 110, hp: 38,   speed: 4.8, radius: 0.50, touch: 8,  xp: 4,  behavior: 'blink', flying: true, blinkCd: 2.8, blinkDist: 5 },
   { id: 'hiveguard',    name: '巢穴守卫',   type: 'monster', unlock: 140, hp: 150,  speed: 1.6, radius: 1.10, touch: 10, xp: 8,  behavior: 'summoner', summon: { id: 'hornet', n: 3, cd: 5, cap: 8 } },
@@ -77,7 +77,7 @@ export const ENEMY_DEFS = [
   // ---------------- 机械 ----------------
   { id: 'drone',       name: '侦察无人机', type: 'mech', unlock: 0,   hp: 10,   speed: 5.8, radius: 0.40, touch: 5,  xp: 1,  behavior: 'chaser', flying: true },
   { id: 'bot',         name: '步战机兵',   type: 'mech', unlock: 85,  hp: 30,   speed: 3.2, radius: 0.60, touch: 0,  xp: 3,  behavior: 'ranged', ranged: { range: 10, cd: 2.7, dmg: 5, speed: 12, burst: 2, burstDelay: 0.18, spread: 0.1 } },
-  { id: 'rammer',      name: '自爆机',     type: 'mech', unlock: 45,  hp: 18,   speed: 5.2, radius: 0.50, touch: 0,  xp: 2,  behavior: 'exploder', explodes: { radius: 3.0, dmg: 22 }, fuse: 0.5 },
+  { id: 'rammer',      name: '自爆机',     type: 'mech', unlock: 45,  hp: 18,   speed: 4.3, radius: 0.50, touch: 0,  xp: 2,  behavior: 'exploder', explodes: { radius: 3.0, dmg: 22 }, fuse: 0.5 },
   { id: 'swarm_wasp',   name: '蜂群机',     type: 'mech', unlock: 60,  hp: 6,    speed: 6.8, radius: 0.30, touch: 4,  xp: 1,  behavior: 'chaser', flying: true, swarm: 4 },
   { id: 'aa_mech',      name: '高射机甲',   type: 'mech', unlock: 235, hp: 60,   speed: 2.3, radius: 0.80, touch: 0,  xp: 4,  behavior: 'ranged', ranged: { range: 12, cd: 3.5, dmg: 5, speed: 14, burst: 3, burstDelay: 0.14, spread: 0.28 } },
   { id: 'shield_bot',   name: '护盾机兵',   type: 'mech', unlock: 155, hp: 70,  speed: 2.2, radius: 0.70, touch: 0,  xp: 5,  behavior: 'ranged', ranged: { range: 10, cd: 2.6, dmg: 6, speed: 11 }, shield: 60, shieldRegen: 12 },
@@ -90,10 +90,10 @@ export const ENEMY_DEFS = [
   { id: 'mortar_mech',  name: '迫击机甲',   type: 'mech', unlock: 305, hp: 140, speed: 1.4, radius: 0.90, touch: 0,  xp: 8,  behavior: 'mortar', ranged: { range: 20, cd: 4.8, dmg: 16, speed: 12, aoe: 2.4, shots: 2 } },
   { id: 'laser_mech',   name: '激光机甲',   type: 'mech', unlock: 325, hp: 130, speed: 0,    radius: 1.10, touch: 0,  xp: 10, behavior: 'beam', beamCd: 4.5, beamWindup: 1.35, beamDmg: 24, beamRange: 16 },
   { id: 'pyro_mech',    name: '烬火机甲',   type: 'mech', unlock: 335, hp: 130, speed: 2.4, radius: 0.70, touch: 0,  xp: 6,  behavior: 'ranged', ranged: { range: 5.5, cd: 1.2, dmg: 4, speed: 9, burst: 2, burstDelay: 0.2 } },
-  { id: 'heavy_mech',   name: '重装机甲',   type: 'mech', unlock: 280, hp: 450, speed: 1.7, radius: 1.50, touch: 28, xp: 18, behavior: 'charger', chargeSpeed: 5, windup: 1.2, chargeTime: 2.2, chargeDmg: 34, armor: 0.3 },
+  { id: 'heavy_mech',   name: '重装机甲',   type: 'mech', unlock: 280, hp: 450, speed: 1.7, radius: 1.50, touch: 28, xp: 18, behavior: 'charger', chargeSpeed: 4.0, windup: 1.3, chargeTime: 1.6, chargeDmg: 34, armor: 0.3 },
   { id: 'pyro_drone',   name: '喷火无人机', type: 'mech', unlock: 245, hp: 26,  speed: 4.6, radius: 0.45, touch: 0,  xp: 3,  behavior: 'ranged', flying: true, ranged: { range: 5.5, cd: 1.3, dmg: 4, speed: 9, burst: 2, burstDelay: 0.2 } },
   { id: 'rail_sentinel',name: '磁轨哨戒',   type: 'mech', unlock: 275, hp: 100, speed: 0,    radius: 0.85, touch: 0,  xp: 6,  behavior: 'stationary', ranged: { range: 16, cd: 3.0, dmg: 12, speed: 18 } },
-  { id: 'emp_hound',    name: '电磁猎犬',   type: 'mech', unlock: 255, hp: 70,  speed: 4.8, radius: 0.55, touch: 12, xp: 5,  behavior: 'charger', chargeSpeed: 9.5, windup: 0.6, chargeTime: 1.4, chargeDmg: 20 },
+  { id: 'emp_hound',    name: '电磁猎犬',   type: 'mech', unlock: 255, hp: 70,  speed: 4.1, radius: 0.55, touch: 12, xp: 5,  behavior: 'charger', chargeSpeed: 6.0, windup: 0.95, chargeTime: 0.95, chargeDmg: 20 },
 ];
 
 export const BOSS_DEFS = [
@@ -284,10 +284,10 @@ export const SPAWN_INTERVAL_MIN = 0.32; // 生成间隔下限 (秒)
 
 export function difficultyAt(t, level = 1) {
   // 血量/伤害随时间的成长整体放缓 (与玩家强化成长曲线对齐):
-  // 1.5 次幂曲线 + 0.4 系数: 1 分钟约 1.3×, 3 分钟约 2.6×, 不会一分钟就打不动
-  const hpS = 1 + 0.005 * t + Math.pow(t / 180, 1.5) * 0.4;
+  // 1.5 次幂曲线 + 0.35 系数: 1 分钟约 1.2×, 2 分钟约 1.5×, 3 分钟约 1.9×, 前期不再有血量墙
+  const hpS = 1 + 0.003 * t + Math.pow(t / 240, 1.5) * 0.35;
   const dmgS = 1 + t / 150;
-  const spdS = Math.min(1.15, 1 + t / 2400);
+  const spdS = Math.min(1.1, 1 + t / 3600);
   // 刷怪节奏与同屏数量: 随时间和玩家等级逐渐提升, 各自有上限
   const lv = Math.max(0, (level || 1) - 1);
   const interval = Math.max(SPAWN_INTERVAL_MIN, 0.9 * Math.pow(0.87, t / 60) / (1 + Math.min(0.7, lv * 0.01)));

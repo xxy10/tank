@@ -321,7 +321,7 @@ export function createEnemySystem(world, fx, hooks) {
         spawnEnemy(id, new THREE.Vector3(ex + Math.cos(a) * r, 0, ez + Math.sin(a) * r), false, { hpS: 1, spdS: 1, dmgS: 1 });
       }
     } else if (step.kind === 'charge') {
-      e.chargeDirX = nx; e.chargeDirZ = nz; e.chargeT = 1.4;
+      e.chargeDirX = nx; e.chargeDirZ = nz; e.chargeT = 1.0;
       e.touch = step.dmg;
       e._chargeRestore = e.def.touch;
     } else if (step.kind === 'fan') {
@@ -522,7 +522,7 @@ export function createEnemySystem(world, fx, hooks) {
             e.chargeDirX = nx; e.chargeDirZ = nz;
             triggerEnemyAttack(e.mesh, 'charge');
           }
-        } else if (dpd < 9 && e.cd <= 0) {
+        } else if (dpd < 8 && e.cd <= 0) {
           e.windT = e.def.windup;
           e.cd = 4 + rand(1.5, 0);
           triggerEnemyAttack(e.mesh, 'windup');
@@ -533,10 +533,11 @@ export function createEnemySystem(world, fx, hooks) {
         const side = Math.sin(e.bob * 0.7);
         mvx = nx + (-nz) * side * 0.9;
         mvz = nz + nx * side * 0.9;
-        if (dpd < 4.5 && e.cd <= 0 && e.state !== 'dive') { e.state = 'dive'; e.stateT = 0.45; triggerEnemyAttack(e.mesh, 'charge'); }
+        if (dpd < 3.6 && e.cd <= 0 && e.state !== 'dive') { e.state = 'dive'; e.stateT = 0.4; triggerEnemyAttack(e.mesh, 'charge'); }
         if (e.state === 'dive') {
           e.stateT -= dt;
-          mvx = nx * 2.2; mvz = nz * 2.2;
+          // 俯冲突进倍率 1.25 (低于玩家移速), 不会突然贴脸
+          mvx = nx * 1.25; mvz = nz * 1.25;
           if (e.stateT <= 0) { e.state = 'active'; e.cd = 2.5; }
         }
       } else if (beh === 'ranged') {
@@ -693,7 +694,7 @@ export function createEnemySystem(world, fx, hooks) {
         e.pos.z += mvz * spd * dt * pm;
       } else if (e.chargeT > 0) {
         // BOSS 数据没有 chargeSpeed 字段, 回退到自身移速的 4.5 倍
-        const cspd = e.def.chargeSpeed || (e.def.behavior === 'boss' ? e.speed * 4.5 : 6);
+        const cspd = e.def.chargeSpeed || (e.def.behavior === 'boss' ? e.speed * 3.0 : 5);
         e.pos.x += e.chargeDirX * cspd * dt;
         e.pos.z += e.chargeDirZ * cspd * dt;
       }

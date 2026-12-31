@@ -163,20 +163,17 @@ function onGamepadButton(btn) {
   if (btn === 9) { togglePause(); return; }        // ✕ Start = 暂停/继续
   if (btn === 8) { const m = toggleMute(); ui.toastBig(m ? '静音' : '声音开启', '', 700); return; } // ☰ Select = 静音
   if (st === 'levelup') {
-    // 选牌: 十字键 / 左右肩键切换高亮卡片, A 确认, Y 重抽
-    if (btn === 14 || btn === 4) { ui.moveCardFocus(-1); if (sfx.click) sfx.click(); return; }
-    if (btn === 15 || btn === 5) { ui.moveCardFocus(1); if (sfx.click) sfx.click(); return; }
+    // 选牌: 十字键/左摇杆由 lvlStickUpdate 统一处理 (只走一条路径, 避免一次按出两步);
+    // 这里只处理肩键切换、A 确认、Y 重抽
+    if (btn === 4) { ui.moveCardFocus(-1); if (sfx.click) sfx.click(); return; }
+    if (btn === 5) { ui.moveCardFocus(1); if (sfx.click) sfx.click(); return; }
     if (btn === 0) { ui.confirmCardFocus(); return; }
     if (btn === 3) reroll();           // Y = 重抽
     return;
   }
   if (btn === 2) { if (game.openBuffPicker()) sfx.click(); return; } // X = 手动打开攒着的强化选牌 (战斗中)
   if (NAV_STATES.has(st)) {
-    // 界面导航: 十字键移动焦点, A 确认, B (暂停时) 继续
-    if (btn === 12) { navMove('up'); return; }
-    if (btn === 13) { navMove('down'); return; }
-    if (btn === 14) { navMove('left'); return; }
-    if (btn === 15) { navMove('right'); return; }
+    // 界面导航: 十字键/摇杆方向由 navUpdate 统一处理 (避免与这里重复走两步), A 确认, B (暂停时) 继续
     if (btn === 0) { navActivate(); return; }
     if (btn === 1 && st === 'paused') { togglePause(); return; }
     if (btn === 3 && st === 'paused') { toggleView(); return; }

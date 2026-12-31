@@ -18,8 +18,8 @@ const FLAT_K = {
   mine: 2.0, flamer: 0.25, tesla: 0.5, mortar: 2.0, nova: 1.2,
 };
 const BASE_POWER = (22 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
-const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
-const POWER_FACTOR_MAX = 4.5; // 玩家输出成长系数上限: 估算倍率偏乐观, 系数过高会让敌人血量墙扑面而来
+const POWER_RAMP_DUR = 45; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
+const POWER_FACTOR_MAX = 2.4; // 玩家输出成长系数上限: 估算倍率偏乐观, 系数过高会让敌人血量墙扑面而来
 const CARD_MODE_KEY = 'steelstorm_card_mode'; // 选牌方式: 'auto' 每次升级自动弹出 / 'manual' 累计次数手动打开
 const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
 const flatOf = (s, w) => (s.flatDmg || 0) * (FLAT_K[w] || 1);
@@ -168,12 +168,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  /** 玩家输出系数目标值: 1 + 0.45*(sqrt(输出倍率) - 1), 上限 4.5
-   *  开局 1 倍不额外加血; 输出倍率 4x → 1.45x, 16x → 2.35x, 44x → 3.9x;
-   *  估算倍率偏乐观 (含全部武器满 uptime), 系数刻意只跟一部分, 让玩家越打越轻松一点. */
+  /** 玩家输出系数目标值: 1 + 0.18*(sqrt(输出倍率) - 1), 上限 2.4
+   *  开局 1 倍不额外加血; 输出倍率 4x → 1.18x, 10x → 1.38x, 25x → 1.72x, 60x → 2.34x;
+   *  估算倍率偏乐观 (含全部武器满 uptime), 系数刻意只跟一小部分, 前期血量几乎不膨胀. */
   function powerTarget() {
     const ratio = Math.max(1, G._powerRatio || 1);
-    return Math.min(POWER_FACTOR_MAX, 1 + 0.45 * (Math.sqrt(ratio) - 1));
+    return Math.min(POWER_FACTOR_MAX, 1 + 0.18 * (Math.sqrt(ratio) - 1));
   }
 
   /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
