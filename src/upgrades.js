@@ -431,6 +431,18 @@ export function recomputeStats(owned) {
 export const UPGRADE_MAP = new Map(UPGRADE_DEFS.map((u) => [u.id, u]));
 
 // ---------------- 抽卡 ----------------
+/** 武器卡可获取条件: 不再要求前置等级 — 任何武器种类 / 任意等级卡都可直接获取;
+ *  仅排除已拥有的同级卡, 以及不高于当前武器等级的旧卡 (避免重复无收益)。 */
+function weaponCardAvailable(def, owned) {
+  if (def.level > 5) return false; // 6 级牌仅为历史占位, 不可获取
+  if (owned.has(def.id)) return false;
+  let curLv = 0;
+  for (let lv = 5; lv >= 2; lv--) {
+    if (owned.has(`w_${def.weapon}_${lv}`)) { curLv = lv; break; }
+  }
+  return def.level > curLv;
+}
+
 export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
   const chest = !!opts.chest; // 宝箱模式: 必出稀有以上, 不受 90 秒传说门槛限制
   const luck = (run && run.stats) ? run.stats.luck : 0;
@@ -453,10 +465,7 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
     if (def.kind === 'ascend') continue;
     if (def.family && ascended.has(def.family)) continue;
     if (def.kind === 'weapon') {
-      // 解锁卡 (Lv2) 任何时候可拿; 后续等级必须先拥有上一级, 且该级卡尚未拥有
-      const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
-      const has = def.level === 2 ? true : !!cur;
-      if (has && !owned.has(def.id)) avail.push(def);
+      if (weaponCardAvailable(def, owned)) avail.push(def);
     } else {
       const count = owned.get(def.id) || 0;
       if (count >= (def.maxLv || 3)) continue; // 满级 (或已升华) 的卡不再出现
@@ -546,10 +555,7 @@ export function drawCard(owned, run, opts = {}) {
     if (def.kind === 'ascend') continue;
     if (def.family && ascended.has(def.family)) continue;
     if (def.kind === 'weapon') {
-      // 解锁卡 (Lv2) 任何时候可拿; 后续等级必须先拥有上一级, 且该级卡尚未拥有
-      const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
-      const has = def.level === 2 ? true : !!cur;
-      if (has && !owned.has(def.id)) avail.push(def);
+      if (weaponCardAvailable(def, owned)) avail.push(def);
     } else {
       const count = owned.get(def.id) || 0;
       if (count >= (def.maxLv || 3)) continue;

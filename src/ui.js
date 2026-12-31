@@ -360,7 +360,7 @@ export function createUI() {
         if (def.kind === 'ascend') {
           stackTxt = ownedN > 0 ? `升华 <b>${ownedN}</b> / ${def.maxLv} 级` : `升华卡 · 最高 Lv.${def.maxLv}`;
         } else if (def.kind === 'weapon') {
-          stackTxt = ownedN > 0 ? `升级至 Lv.${def.level}（当前 Lv.${def.level - 1}）` : `解锁 Lv.${def.level}`;
+          stackTxt = ownedN > 0 ? `升至 Lv.${def.level}` : `解锁 Lv.${def.level}（可直接获取）`;
         } else if (ownedN > 0) {
           const maxLv = def.maxLv || 3;
           stackTxt = `已有 <b>${ownedN}</b> / ${maxLv} 层` + (def.ascendable && ownedN >= maxLv - 1 ? ' · <b>下一张满级升华</b>' : '');
