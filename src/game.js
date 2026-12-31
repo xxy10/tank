@@ -7,7 +7,7 @@ import { biomeById, randomNextBiome } from './biomes.js';
 import { BASE_STATS, recomputeStats, drawThree, drawCard, xpNeed, UPGRADE_MAP, ASC_MAP, RARITY } from './upgrades.js';
 import { sfx } from './audio.js';
 import { saveRun, loadRunData, clearRun } from './save.js';
-import { clamp, rand, dist2, TAU, fmtTime } from './util.js';
+import { clamp, rand, dist2, TAU, fmtTime, fmtDec } from './util.js';
 
 // ------------------------------------------------------------
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
@@ -377,7 +377,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     R.kills++;
     if (s.lifesteal) {
       G.player.hp = Math.min(s.maxHp, G.player.hp + s.lifesteal);
-      G.fx.dmgText(G.player.pos.x, 2.4, G.player.pos.z, '+' + s.lifesteal, 'heal');
+      G.fx.dmgText(G.player.pos.x, 2.4, G.player.pos.z, '+' + fmtDec(s.lifesteal, 2), 'heal');
     }
     if (s.killExplode) {
       const kr = s.killExplodeR || 2.5;

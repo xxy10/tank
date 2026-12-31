@@ -404,6 +404,10 @@ export function recomputeStats(owned) {
   s.flatDmg = Math.max(0, Math.min(12, s.flatDmg));
   s.splitShards = Math.max(0, Math.min(5, Math.round(s.splitShards || 0)));
   for (const w in s.wepAsc) s.wepAsc[w] = Math.min(5, s.wepAsc[w] || 0);
+  // 抹掉二进制浮点累计误差 (如 0.1+0.2 = 0.30000000000000004), 避免 UI/存档出现长小数尾巴
+  for (const k in s) {
+    if (typeof s[k] === 'number' && Number.isFinite(s[k])) s[k] = Math.round(s[k] * 1e4) / 1e4;
+  }
   return s;
 }
 

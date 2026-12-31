@@ -1,7 +1,7 @@
 // ============================================================
 // ui.js — HUD / 升级选牌 / 横幅 / 面板
 // ============================================================
-import { fmt, fmtTime } from './util.js';
+import { fmt, fmtTime, fmtDec } from './util.js';
 import { RARITY, UPGRADE_MAP, getAscendRoute } from './upgrades.js';
 import { CODEX_ENTRIES, CODEX_MAP, enemyCodexInfo, requestPortraits, getPortrait } from './codex.js';
 import { loadRunData } from './save.js';
@@ -211,10 +211,10 @@ export function createUI() {
     const av = url ? `<img src="${url}" alt="">` : `<span class="cx-fallback big">${emoji}</span>`;
     const skills = info.skills.map((s) => `<div class="skill"><div class="skill-name">▸ ${s.name}</div><div class="skill-desc">${s.desc}</div></div>`).join('');
     const stats = [
-      ['生命', fmt(info.stats.hp)], ['速度', info.stats.speed.toFixed(1)],
-      ['接触伤害', info.stats.touch || '—'], ['经验', info.stats.xp],
+      ['生命', fmt(info.stats.hp)], ['速度', fmtDec(info.stats.speed, 1)],
+      ['接触伤害', info.stats.touch ? fmt(info.stats.touch) : '—'], ['经验', fmt(info.stats.xp)],
       ...(def.armor ? [['护甲', Math.round(def.armor * 100) + '%']] : []),
-      ...(def.shield ? [['护盾', def.shield]] : []),
+      ...(def.shield ? [['护盾', fmt(def.shield)]] : []),
     ].map(([k, v]) => `<div class="cxs"><b>${v}</b><span>${k}</span></div>`).join('');
     el.codexDetail.innerHTML = `
       <div class="detail-head">
@@ -264,13 +264,13 @@ export function createUI() {
 
       const xpFrac = R.xp / R.xpNeed;
       el.xpFill.style.width = (Math.min(1, xpFrac) * 100).toFixed(1) + '%';
-      setText(el.xpText, `${Math.floor(R.xp)} / ${R.xpNeed}`);
+      setText(el.xpText, `${Math.floor(R.xp)} / ${Math.round(R.xpNeed)}`);
 
       // 生命/护盾读取玩家实时数值
       const hp = P.hp, maxHp = stats.maxHp;
       const hpFrac = hp / maxHp;
       el.hpFill.style.width = (Math.max(0, Math.min(1, hpFrac)) * 100).toFixed(1) + '%';
-      setText(el.hpText, `${Math.ceil(Math.max(0, hp))} / ${maxHp}`);
+      setText(el.hpText, `${Math.ceil(Math.max(0, hp))} / ${Math.round(maxHp)}`);
       const shFrac = stats.shieldMax > 0 ? P.shield / stats.shieldMax : 0;
       el.shieldFill.style.width = (Math.max(0, Math.min(1, shFrac)) * 100).toFixed(1) + '%';
       el.hud.classList.toggle('low-hp', hpFrac < 0.25);

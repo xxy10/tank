@@ -183,59 +183,88 @@ function buildRigGLTF(gltf, def, cfg) {
 
   let template;
   try { template = cloneSkeleton(scene); } catch (e) { return null; }
+
+  // 顶点读写必须走下面两个带 stride 的辅助函数:
+  // GLTFLoader 会对交错缓冲 (interleaved buffer, byteStride>itemSize*4, 如 Kenney Mint 系列) 生成
+  // InterleavedBufferAttribute, 此时 a.array 是整段交错数据而不是紧凑的每顶点数组;
+  // 若仍按 vi*itemSize+k 直接写 array, 会把法线/位置/权重互相覆盖写坏 → 出现零法线 →
+  // PBR 着色器 normalize(0) 产生 NaN → Bloom 模糊扩散成覆盖全屏的黑块。
+  const attrGet = (a, i, k) => (a.isInterleavedBufferAttribute
+    ? a.data.array[i * a.data.stride + a.offset + k]
+    : a.array[i * a.itemSize + k]);
+  const attrSet = (a, i, k, v) => {
+    if (a.isInterleavedBufferAttribute) a.data.array[i * a.data.stride + a.offset + k] = v;
+    else a.array[i * a.itemSize + k] = v;
+  };
+  const markAttrDirty = (a) => {
+    a.needsUpdate = true;
+    if (a.isInterleavedBufferAttribute && a.data) a.data.needsUpdate = true;
+  };
+
   template.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
+    const g = o.geometry;
+    if (!g) return;
     if (o.isSkinnedMesh) {
       o.frustumCulled = false;
       // 个别 CC0 模型存在 NaN / 全零蒙皮权重或非有限顶点, 运行时骨架直接渲染会产生 NaN 包围盒/拉丝三角形;
       // 这里把非法权重修复为绑定到根骨骼, 非法顶点归零。
-      const g = o.geometry;
       const w = g.attributes.skinWeight;
       const idx = g.attributes.skinIndex;
       if (w && idx) {
-        const wa = w.array, ia = idx.array, ws = w.itemSize, is = idx.itemSize;
+        const ws = w.itemSize, is = idx.itemSize;
         const boneN = (o.skeleton && o.skeleton.bones) ? o.skeleton.bones.length : 0;
-        const count = w.count;
+        const count = Math.min(w.count, idx.count);
         let changedW = false;
         for (let vi = 0; vi < count; vi++) {
-          const o4 = vi * ws;
-          const oi = vi * is;
           let total = 0, bad = false;
           for (let k = 0; k < ws; k++) {
-            const val = wa[o4 + k];
-            const bi = ia[oi + Math.min(k, is - 1)];
-            if (!Number.isFinite(val) || val < 0 || !Number.isFinite(bi) || (boneN > 0 && (bi < 0 || bi >= boneN))) {
-              wa[o4 + k] = 0;
-              if (k < is) ia[oi + k] = 0;
+            let val = attrGet(w, vi, k);
+            const bi = k < is ? attrGet(idx, vi, k) : 0;
+            if (!Number.isFinite(val) || val < 0 || !Number.isFinite(bi) || (boneN > 0 && (bi < 0 || bi >= boneN || bi !== Math.floor(bi)))) {
+              attrSet(w, vi, k, 0);
+              if (k < is) attrSet(idx, vi, k, 0);
+              val = 0;
               bad = true;
-            } else {
-              total += val;
             }
+            total += val;
           }
           if (bad || !Number.isFinite(total) || total <= 1e-6) {
-            wa[o4] = 1;
-            for (let k = 1; k < ws; k++) wa[o4 + k] = 0;
-            for (let k = 0; k < is; k++) ia[oi + k] = 0;
+            attrSet(w, vi, 0, 1);
+            for (let k = 1; k < ws; k++) attrSet(w, vi, k, 0);
+            for (let k = 0; k < is; k++) attrSet(idx, vi, k, 0);
             changedW = true;
           } else if (Math.abs(total - 1) > 1e-4) {
             const inv = 1 / total;
-            for (let k = 0; k < ws; k++) wa[o4 + k] *= inv;
+            for (let k = 0; k < ws; k++) attrSet(w, vi, k, attrGet(w, vi, k) * inv);
             changedW = true;
           }
         }
-        if (changedW) { w.needsUpdate = true; idx.needsUpdate = true; }
+        if (changedW) { markAttrDirty(w); markAttrDirty(idx); }
       }
-      for (const key of ['position', 'normal', 'uv']) {
-        const a = g.attributes[key];
-        if (!a) continue;
-        let ch = false;
-        const arr = a.array;
-        for (let i = 0; i < arr.length; i++) {
-          if (!Number.isFinite(arr[i])) { arr[i] = 0; ch = true; }
+    }
+    // 清理非法 / 零长度法线 (必须放在权重修复之后, 且按 stride 读写)
+    for (const key of ['position', 'normal', 'uv']) {
+      const a = g.attributes[key];
+      if (!a) continue;
+      let ch = false;
+      const isNormal = key === 'normal';
+      const dims = isNormal ? Math.min(3, a.itemSize) : a.itemSize;
+      for (let vi = 0; vi < a.count; vi++) {
+        let len2 = 0;
+        for (let k = 0; k < a.itemSize; k++) {
+          let v = attrGet(a, vi, k);
+          if (!Number.isFinite(v)) { v = 0; attrSet(a, vi, k, 0); ch = true; }
+          if (isNormal && k < dims) len2 += v * v;
         }
-        if (ch) a.needsUpdate = true;
+        if (isNormal && dims >= 3 && !(len2 > 1e-10)) {
+          // 零法线: normalize(0) = NaN, 会在 Bloom 中扩散; 用朝上的单位法线兜底
+          attrSet(a, vi, 0, 0); attrSet(a, vi, 1, 1); attrSet(a, vi, 2, 0);
+          ch = true;
+        }
       }
+      if (ch) markAttrDirty(a);
     }
   });
 
@@ -355,9 +384,11 @@ export function bakeEnemyGLTF(gltf, def, cfg) {
         }
         if (!g.flat && normAttr && normalMat) {
           _n.fromBufferAttribute(normAttr, vi).applyMatrix3(normalMat).applyMatrix3(rotNormalMat);
-          if (!Number.isFinite(_n.x) || !Number.isFinite(_n.y) || !Number.isFinite(_n.z)) { g.flat = true; }
+          const len2 = _n.lengthSq();
+          // 零/非法法线会让 PBR 着色器 normalize(0) 出 NaN, 经 Bloom 扩散成黑块; 该分组退回重算法线
+          if (!Number.isFinite(len2) || len2 < 1e-10) { g.flat = true; }
           else {
-            _n.normalize();
+            _n.multiplyScalar(1 / Math.sqrt(len2));
             triN[j * 3] = _n.x; triN[j * 3 + 1] = _n.y; triN[j * 3 + 2] = _n.z;
           }
         }

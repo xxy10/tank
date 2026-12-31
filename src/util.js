@@ -135,3 +135,10 @@ export function fmtTime(sec) {
   const m = Math.floor(sec / 60), s = sec % 60;
   return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
+/** 小数显示: 四舍五入到 digits 位并去掉末尾多余的 0, 避免 0.30000000000000004 之类浮点尾巴 */
+export function fmtDec(n, digits = 2) {
+  if (!Number.isFinite(n)) return '0';
+  const s = Number(n).toFixed(digits);
+  if (!s.includes('.')) return s;
+  return s.replace(/0+$/, '').replace(/\.$/, '');
+}
