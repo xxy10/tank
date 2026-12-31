@@ -115,6 +115,11 @@ const keyState = { up: false, down: false, left: false, right: false };
 
 window.addEventListener('keydown', (ev) => {
   // 界面导航键 (暂停/菜单/结算): 方向键移动焦点, Enter 确认
+  if (game.G.state === 'levelup') {
+    if (ev.code === 'ArrowLeft' || ev.code === 'KeyA') { ev.preventDefault(); if (!ev.repeat) ui.moveCardFocus(-1); return; }
+    if (ev.code === 'ArrowRight' || ev.code === 'KeyD') { ev.preventDefault(); if (!ev.repeat) ui.moveCardFocus(1); return; }
+    if (ev.code === 'Enter' || ev.code === 'NumpadEnter') { ev.preventDefault(); if (!ev.repeat) ui.confirmCardFocus(); return; }
+  }
   const navKey = NAV_KEYS[ev.code];
   if (navKey && NAV_STATES.has(game.G.state)) {
     ev.preventDefault();
@@ -158,10 +163,11 @@ function onGamepadButton(btn) {
   if (btn === 9) { togglePause(); return; }        // ✕ Start = 暂停/继续
   if (btn === 8) { const m = toggleMute(); ui.toastBig(m ? '静音' : '声音开启', '', 700); return; } // ☰ Select = 静音
   if (st === 'levelup') {
-    if (btn === 0) pickCard(0);        // A = 卡1
-    else if (btn === 1) pickCard(1);   // B = 卡2
-    else if (btn === 2) pickCard(2);   // X = 卡3
-    else if (btn === 3) reroll();      // Y = 重抽
+    // 选牌: 十字键 / 左右肩键切换高亮卡片, A 确认, Y 重抽
+    if (btn === 14 || btn === 4) { ui.moveCardFocus(-1); if (sfx.click) sfx.click(); return; }
+    if (btn === 15 || btn === 5) { ui.moveCardFocus(1); if (sfx.click) sfx.click(); return; }
+    if (btn === 0) { ui.confirmCardFocus(); return; }
+    if (btn === 3) reroll();           // Y = 重抽
     return;
   }
   if (btn === 2) { if (game.openBuffPicker()) sfx.click(); return; } // X = 手动打开攒着的强化选牌 (战斗中)
@@ -344,6 +350,30 @@ function navEnterState(state) {
   navSync();
 }
 
+/** 选牌页摇杆/十字键左右切换 (推杆立即一步, 停 300ms 后每 160ms 一步) */
+const lvlStick = { dir: 0, holdT: 0, rep: 0 };
+function lvlStickUpdate(dt, moveX, moveY) {
+  const dir = Math.abs(moveX) >= Math.abs(moveY)
+    ? (moveX < -0.5 ? -1 : moveX > 0.5 ? 1 : 0)
+    : 0;
+  if (!dir) { lvlStick.dir = 0; lvlStick.holdT = 0; lvlStick.rep = 0; return; }
+  if (dir !== lvlStick.dir) {
+    lvlStick.dir = dir; lvlStick.holdT = 0; lvlStick.rep = 0;
+    ui.moveCardFocus(dir);
+    if (sfx.click) sfx.click();
+    return;
+  }
+  lvlStick.holdT += dt;
+  if (lvlStick.holdT >= 0.3) {
+    const step = Math.floor((lvlStick.holdT - 0.3) / 0.16);
+    if (step > lvlStick.rep) {
+      lvlStick.rep = step;
+      ui.moveCardFocus(dir);
+      if (sfx.click) sfx.click();
+    }
+  }
+}
+
 window.addEventListener('blur', () => {
   keyState.up = keyState.down = keyState.left = keyState.right = false;
   touchAxis.x = 0; touchAxis.y = 0;
@@ -452,9 +482,11 @@ function loop() {
   if (game.G.state !== navPrev) {
     navPrev = game.G.state;
     if (NAV_STATES.has(navPrev)) navEnterState(navPrev);
+    else if (navPrev === 'levelup') ui.applyCardFocus();
     else for (const n of document.querySelectorAll('.gp-sel')) n.classList.remove('gp-sel');
   }
   if (NAV_STATES.has(game.G.state)) navUpdate(dt, gp.state.moveX, gp.state.moveY);
+  else if (game.G.state === 'levelup') lvlStickUpdate(dt, gp.state.moveX, gp.state.moveY);
 
   game.update(dt);
   fx.update(dt * (game.G.state === 'levelup' ? 0.4 : 1), now);

@@ -77,8 +77,8 @@ export function createUI() {
 
   function levelupSubText() {
     return gpConnected
-      ? '三选一 · 点击卡片或按 手柄 A / B / X · Y 重抽'
-      : '三选一 · 点击卡片或按 1 / 2 / 3 · Q 重抽';
+      ? '三选一 · 十字键 / 左摇杆 切换卡片 · A 确认 · Y 重抽'
+      : '三选一 · 点击卡片或按 1 / 2 / 3 · ← → 切换 + Enter 确认 · Q 重抽';
   }
 
   function buffChips(upgrades) {
@@ -357,9 +357,39 @@ export function createUI() {
         div.addEventListener('click', () => onPick(i));
         el.cards.appendChild(div);
       });
+      ui._cardFocus = 0;
+      ui.applyCardFocus();
       el.rerollBtn.classList.toggle('hidden', rerolls <= 0);
       setText(el.rerollCount, '×' + rerolls);
       el.rerollBtn.onclick = () => onReroll();
+    },
+
+    /** 选牌焦点: 高亮当前手柄/键盘选中的卡片 */
+    applyCardFocus() {
+      if (!el.cards) return;
+      const cards = el.cards.querySelectorAll('.card');
+      if (!cards.length) return;
+      if (ui._cardFocus == null || ui._cardFocus >= cards.length) ui._cardFocus = 0;
+      cards.forEach((c, i) => c.classList.toggle('gp-sel', i === ui._cardFocus));
+      const cur = cards[ui._cardFocus];
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    },
+
+    /** 选牌焦点左右切换 */
+    moveCardFocus(d) {
+      if (!el.cards) return;
+      const cards = el.cards.querySelectorAll('.card');
+      if (!cards.length) return;
+      ui._cardFocus = ((ui._cardFocus || 0) + d + cards.length) % cards.length;
+      ui.applyCardFocus();
+    },
+
+    /** 确认当前高亮的卡片 */
+    confirmCardFocus() {
+      if (!el.cards) return;
+      const cards = el.cards.querySelectorAll('.card');
+      const cur = cards[ui._cardFocus || 0];
+      if (cur) cur.click();
     },
 
     hideLevelUp() { el.levelup.classList.add('hidden'); },

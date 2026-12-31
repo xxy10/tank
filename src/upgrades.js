@@ -436,9 +436,10 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
     if (def.kind === 'ascend') continue;
     if (def.family && ascended.has(def.family)) continue;
     if (def.kind === 'weapon') {
+      // 解锁卡 (Lv2) 任何时候可拿; 后续等级必须先拥有上一级, 且该级卡尚未拥有
       const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
       const has = def.level === 2 ? true : !!cur;
-      if (!has) avail.push(def);
+      if (has && !owned.has(def.id)) avail.push(def);
     } else {
       const count = owned.get(def.id) || 0;
       if (count >= (def.maxLv || 3)) continue; // 满级 (或已升华) 的卡不再出现
@@ -528,9 +529,10 @@ export function drawCard(owned, run, opts = {}) {
     if (def.kind === 'ascend') continue;
     if (def.family && ascended.has(def.family)) continue;
     if (def.kind === 'weapon') {
+      // 解锁卡 (Lv2) 任何时候可拿; 后续等级必须先拥有上一级, 且该级卡尚未拥有
       const cur = owned.get(`w_${def.weapon}_${def.level - 1}`);
       const has = def.level === 2 ? true : !!cur;
-      if (!has) avail.push(def);
+      if (has && !owned.has(def.id)) avail.push(def);
     } else {
       const count = owned.get(def.id) || 0;
       if (count >= (def.maxLv || 3)) continue;

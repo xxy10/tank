@@ -19,7 +19,7 @@ const FLAT_K = {
 };
 const BASE_POWER = (22 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
 const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
-const POWER_FACTOR_MAX = 8.0; // 上限调高: 卡牌削弱后后期输出倍率仍可达 80~120x, 敌人血量需继续跟上
+const POWER_FACTOR_MAX = 4.5; // 玩家输出成长系数上限: 估算倍率偏乐观, 系数过高会让敌人血量墙扑面而来
 const CARD_MODE_KEY = 'steelstorm_card_mode'; // 选牌方式: 'auto' 每次升级自动弹出 / 'manual' 累计次数手动打开
 const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
 const flatOf = (s, w) => (s.flatDmg || 0) * (FLAT_K[w] || 1);
@@ -168,12 +168,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  /** 玩家输出系数目标值: 0.55 + 0.8*sqrt(输出倍率), 上限 8.0
-   *  卡牌数值削弱后玩家输出倍率约 10~100x, 敌人血量需要跟上这一成长曲线;
-   *  用 sqrt 而不是线性, 避免越级打怪时出现完全打不动的血量墙. */
+  /** 玩家输出系数目标值: 1 + 0.45*(sqrt(输出倍率) - 1), 上限 4.5
+   *  开局 1 倍不额外加血; 输出倍率 4x → 1.45x, 16x → 2.35x, 44x → 3.9x;
+   *  估算倍率偏乐观 (含全部武器满 uptime), 系数刻意只跟一部分, 让玩家越打越轻松一点. */
   function powerTarget() {
     const ratio = Math.max(1, G._powerRatio || 1);
-    return Math.min(POWER_FACTOR_MAX, 0.55 + 0.8 * Math.sqrt(ratio));
+    return Math.min(POWER_FACTOR_MAX, 1 + 0.45 * (Math.sqrt(ratio) - 1));
   }
 
   /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
@@ -391,6 +391,14 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (e.eliteTier > 0) {
       // 精英必掉一张增益卡: 阶级越高, 史诗/传说/升华等稀有卡概率越大
       G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'card', { boost: e.eliteTier, source: 'elite' });
+    }
+    // 医疗包掉落: 普通怪小概率掉落 (残血时概率翻倍), 精英 25%, BOSS 必掉
+    {
+      const hpRatio = G.player.hp / Math.max(1, s.maxHp);
+      let healChance = hpRatio < 0.5 ? 0.02 : 0.008;
+      if (e.eliteTier > 0) healChance = 0.25;
+      if (e.isBoss) healChance = 1;
+      if (Math.random() < healChance) G.pickups.spawnSpecial(e.pos.x, e.pos.z, 'heal');
     }
     if (e.isBoss) {
       const bossCycle = Math.floor(R.bossIndex / BOSS_DEFS.length);
@@ -647,6 +655,14 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
     // 精英刷新冷却: 无论玩家清怪多快, 精英(以及它必掉的增益卡)的产出都有上限
     R.eliteCd = Math.max(0, (R.eliteCd || 0) - dt);
+    // 地图医疗包: 每 24~34 秒在身边 12~20 米处刷新一个血包 (残血时更快), 不依赖吸血 buff 也能续航
+    R.healTimer = (R.healTimer == null ? 16 : R.healTimer) - dt;
+    if (R.healTimer <= 0) {
+      const hpR = G.player.hp / Math.max(1, G.stats.maxHp);
+      R.healTimer = hpR < 0.5 ? rand(20, 14) : rand(34, 24);
+      const hp = enemies.ringPos(G.player.pos, 12, 20);
+      G.pickups.spawnSpecial(hp.x, hp.z, 'heal');
+    }
     R.spawnTimer -= dt;
     if (R.spawnTimer <= 0) {
       R.spawnTimer = R.diff.interval;

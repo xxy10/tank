@@ -336,6 +336,7 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin: 0 1px; b
 .ptab.gp-sel { background: linear-gradient(120deg, rgba(255, 150, 50, .35), rgba(92, 225, 255, .2)); color: #fff; }
 .pause-buff.gp-sel, .codex-card.gp-sel { border-color: var(--gold) !important; background: rgba(255, 140, 40, .14) !important; }
 .btn-primary.gp-sel { filter: brightness(1.1) drop-shadow(0 0 12px rgba(255, 200, 90, .8)); transform: translateY(-2px); }
+.card.gp-sel { outline: 3px solid rgba(255, 209, 102, .95) !important; outline-offset: 3px; box-shadow: 0 0 34px rgba(255, 190, 80, .55) !important; transform: translateY(-6px) scale(1.03); }
 
 /* ================= 主菜单「继续作战」 ================= */
 #btn-continue { display: block; margin: 0 auto 12px; }

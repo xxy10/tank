@@ -642,14 +642,23 @@ export function createEnemySystem(world, fx, hooks) {
       } else if (beh === 'blink') {
         e.blinkCd = (e.blinkCd != null ? e.blinkCd : rand(1, 0)) - dt;
         mvx = nx; mvz = nz;
-        if (e.blinkCd <= 0 && dpd > 4) {
+        if (e.blinkCd <= 0 && dpd > 7) {
           e.blinkCd = e.def.blinkCd;
           triggerEnemyAttack(e.mesh, 'charge');
           const a = rand(TAU), r = rand(e.def.blinkDist, 2);
           const col = e.def.type === 'mech' ? 0x5ce1ff : 0xb46bff;
           fx.ring(e.pos.x, e.pos.z, { r0: e.radius, r1: 2.2, color: col, opacity: 0.8 });
-          e.pos.x += Math.cos(a) * r;
-          e.pos.z += Math.sin(a) * r;
+          // 闪现绕到玩家周围: 落点与玩家保持至少 BLINK_MIN_DIST 米, 绝不贴脸瞬移造成接触伤害
+          const BLINK_MIN_DIST = 5.5;
+          let tx = e.pos.x + Math.cos(a) * r, tz = e.pos.z + Math.sin(a) * r;
+          const ddx = tx - playerPos.x, ddz = tz - playerPos.z;
+          const dPl = Math.hypot(ddx, ddz) || 0.001;
+          if (dPl < BLINK_MIN_DIST) {
+            tx = playerPos.x + (ddx / dPl) * BLINK_MIN_DIST;
+            tz = playerPos.z + (ddz / dPl) * BLINK_MIN_DIST;
+          }
+          e.pos.x = tx;
+          e.pos.z = tz;
           fx.burst(e.pos.x, 0.6, e.pos.z, { count: 10, color: col, size: 0.3, life: 0.4 });
         }
       } else if (beh === 'boss') {
