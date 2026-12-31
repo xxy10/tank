@@ -14,7 +14,7 @@ function eliteAuraMat(color) {
   let m = eliteAuraMats.get(color);
   if (!m) {
     m = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.42,
+      color, transparent: true, opacity: 0.26,
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     eliteAuraMats.set(color, m);
@@ -148,7 +148,9 @@ export function createEnemySystem(world, fx, hooks) {
     const dealt = Math.min(before, Math.max(0, dmg)) + absorbed;
     if (hooksRef && hooksRef.onDamage && dealt > 0) hooksRef.onDamage(dealt);
     if (e.mesh && opts.spark !== false) {
-      e.mesh.scale.multiplyScalar(1.07);
+      // 受击反馈: 只累积一个会衰减的脉冲值, 在动画层做一次性缩放 (不再直接乘外层 mesh.scale,
+      // 否则激光/弹幕每帧命中会把体型反复乘 1.07 叠到数倍, 甚至比屏幕还大)
+      e.mesh.userData.hitPulse = Math.min(1.6, (e.mesh.userData.hitPulse || 0) + 0.5);
       fx.hitSpark(e.pos.x, e.pos.y + e.radius * 0.8, e.pos.z, opts.sparkColor || 0xffd080, opts.dirX || 0, opts.dirZ || 0);
       fx.dmgText(e.pos.x, e.pos.y + e.radius * 1.4, e.pos.z, Math.round(dmg + absorbed), opts.crit ? 'crit' : '');
     }
@@ -156,8 +158,8 @@ export function createEnemySystem(world, fx, hooks) {
     if (opts.burn) { e.burnT = 3; e.burnDps = Math.max(e.burnDps || 0, opts.burn); }
     if (opts.stun) e.stunT = Math.max(e.stunT, opts.stun);
     if (opts.knock && !e.isBoss) { e.knockX += opts.knockX || 0; e.knockZ += opts.knockZ || 0; }
-    // 处决协议: 生命低于 18% 的非 Boss 直接处决
-    if (e.hp > 0 && st && st.execute && !e.isBoss && e.hp < e.maxHp * (st.executePct || 0.18)) {
+    // 处决协议: 生命低于阈值的非 Boss 直接处决
+    if (e.hp > 0 && st && st.execute && !e.isBoss && e.hp < e.maxHp * (st.executePct || 0.08)) {
       e.hp = 0;
       fx.ring(e.pos.x, e.pos.z, { r0: 0.3, r1: 1.8, dur: 0.3, color: 0xff4a4a, opacity: 0.9 });
     }
@@ -457,10 +459,8 @@ export function createEnemySystem(world, fx, hooks) {
         fx.trail(e.pos.x, e.pos.y + rand(1.2, 0.3), e.pos.z, 0xffaa3a, 0.22, 0.4);
       }
       if (e.mesh) {
-        // 受击缩放回弹时回到该精英阶级的基础体型 (而非固定 1)
-        const baseSc = e.meshScale || 1;
-        const sc = baseSc + (e.mesh.scale.x - baseSc) * Math.exp(-8 * dt);
-        e.mesh.scale.setScalar(sc);
+        // 外层体型只由精英阶级决定 (受击脉冲在 animRoot 内部处理), 每帧钉死防止任何漂移
+        e.mesh.scale.setScalar(e.meshScale || 1);
       }
 
       // 出生保护

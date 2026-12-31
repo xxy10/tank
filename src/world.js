@@ -220,9 +220,9 @@ const FinalFXShader = {
       col.b = texture2D(tDiffuse, vUv - off).b;
       col.a = 1.0;
       col.rgb *= mix(1.0, 0.74, smoothstep(0.10, 0.78, r2 * 1.9));
-      col.rgb += vec3(0.85, 0.05, 0.03) * uRed * edge * 1.6;
+      col.rgb += vec3(0.85, 0.05, 0.03) * uRed * edge * 1.2;
       col.rgb += vec3(0.55, 0.05, 0.03) * uLowHp * edge * (0.5 + 0.5 * sin(uTime * 5.5));
-      col.rgb += vec3(1.0, 0.94, 0.8) * uFlash * 0.45;
+      col.rgb += vec3(1.0, 0.94, 0.8) * uFlash * 0.22;
       float n = fract(sin(dot(vUv * vec2(1234.5, 987.6) + uTime * 41.7, vec2(12.9898, 78.233))) * 43758.5453);
       col.rgb += (n - 0.5) * 0.022;
       gl_FragColor = col;
@@ -871,9 +871,10 @@ export function createWorld(canvas) {
   // ---------------- 后处理链 (three 自带 + 自定义 FinalFX) ----------------
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  // Bloom 收敛: 只让自发光的晶簇/熔岩/弹丸轻微泛光, 爆炸/冲击环不再整片泛白
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.68, 0.55, 0.66
+    0.36, 0.42, 0.82
   );
   composer.addPass(bloomPass);
   const finalFXPass = new ShaderPass(FinalFXShader);

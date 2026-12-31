@@ -82,6 +82,13 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: var(--bg0); co
 #btn-view:hover { background: rgba(92, 225, 255, .16); box-shadow: 0 0 12px rgba(92, 225, 255, .35); }
 #btn-view.active { background: rgba(255, 138, 30, .18); border-color: rgba(255, 138, 30, .65); color: var(--orange-hi); box-shadow: 0 0 14px rgba(255, 138, 30, .4); }
 
+/* ---- 手动累计选牌的 HUD 待选按钮 ---- */
+#buff-pick { position: absolute; top: 64px; right: 18px; pointer-events: auto; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 12px; background: linear-gradient(120deg, rgba(255, 150, 50, .32), rgba(92, 225, 255, .16)); border: 1px solid rgba(255, 200, 90, .75); box-shadow: 0 0 16px rgba(255, 170, 60, .3); color: #fff; font-size: 12px; letter-spacing: 1px; backdrop-filter: blur(4px); animation: bpPulse 1.2s ease-in-out infinite alternate; transition: transform .12s, background .15s; }
+#buff-pick:hover { transform: translateY(-1px); background: linear-gradient(120deg, rgba(255, 150, 50, .48), rgba(92, 225, 255, .24)); }
+#buff-pick .bp-ico { font-size: 16px; }
+#buff-pick b { color: var(--gold); font-size: 15px; font-variant-numeric: tabular-nums; }
+@keyframes bpPulse { from { box-shadow: 0 0 10px rgba(255, 170, 60, .22); } to { box-shadow: 0 0 22px rgba(255, 170, 60, .55); } }
+
 /* ---- 右下 buff 栏 ---- */
 #buff-dock { position: absolute; right: 18px; bottom: 46px; width: 240px; max-height: 42vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--panel-line); border-radius: 12px; padding: 8px 10px; backdrop-filter: blur(5px); }
 #buffs-title { font-size: 10px; letter-spacing: 2px; color: var(--dim); margin-bottom: 5px; }
@@ -170,8 +177,14 @@ kbd { display: inline-block; min-width: 22px; padding: 2px 6px; margin: 0 1px; b
 .card.r4:hover { box-shadow: 0 0 46px rgba(255, 170, 50, .6); }
 .card.r4 .icon { border-color: rgba(255, 190, 80, .5); box-shadow: 0 0 18px rgba(255, 170, 50, .3); }
 
-.levelup-foot { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 18px; }
+.levelup-foot { margin-top: 18px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 18px; }
 #pending-info { font-size: 12px; color: var(--gold); letter-spacing: 1px; }
+.mode-switch { display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); gap: 2px; }
+.mode-opt { cursor: pointer; padding: 6px 12px; border-radius: 7px; border: none; background: transparent; color: var(--dim); font-family: inherit; font-size: 12px; letter-spacing: 1px; white-space: nowrap; transition: .15s; }
+.mode-opt:hover { color: #dfe8ff; background: rgba(255, 255, 255, .08); }
+.mode-opt.active { color: #1a0d00; background: linear-gradient(180deg, #ffd479, #ff8a1e); font-weight: 800; box-shadow: 0 0 12px rgba(255, 150, 40, .45); }
+.pause-mode-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 10px; flex: none; }
+.pm-label { font-size: 11px; color: var(--dim); letter-spacing: 1px; }
 
 /* ---------- 暂停 / 结算 ---------- */
 .pause-inner, .gameover-inner { width: min(720px, 92vw); text-align: center; padding: 28px 24px; border-radius: 18px; background: var(--panel); border: 1px solid var(--panel-line); backdrop-filter: blur(8px); }
@@ -332,6 +345,7 @@ html, body { overscroll-behavior: none; }
 body.touch #tip-bar { display: none; }                /* 键鼠提示对触屏无意义 */
 body.touch .menu-controls { display: none; }
 body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-size: 15px; }
+body.touch #buff-pick { top: 70px; padding: 10px 16px; font-size: 13px; }
 
 @media (max-width: 900px) {
   #hud-left { width: min(320px, 44vw); }
@@ -346,6 +360,7 @@ body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-si
   #boss-name { font-size: 7.5px; letter-spacing: .2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .boss-track { height: 2.5px; }
   #buff-dock { width: min(240px, 36vw); max-height: 30vh; right: 10px; bottom: 10px; }
+  #buff-pick { top: 68px; right: 10px; padding: 7px 10px; font-size: 11px; }
   #buffs-list { max-height: 18vh; }
   .game-title { letter-spacing: 8px; }
   .menu-feats { gap: 8px; }
@@ -387,6 +402,7 @@ body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-si
 #hud-left { left: calc(18px + env(safe-area-inset-left, 0px)); }
 #hud-right { right: calc(18px + env(safe-area-inset-right, 0px)); }
 #buff-dock { right: calc(18px + env(safe-area-inset-right, 0px)); }
+#buff-pick { right: calc(18px + env(safe-area-inset-right, 0px)); }
 
 @media (max-height: 560px) {
   /* ---- 升级选牌 ---- */
@@ -403,8 +419,14 @@ body.touch #btn-pause, body.touch #btn-view { width: 46px; height: 46px; font-si
   .card .desc { font-size: 10px; line-height: 1.45; min-height: 0; }
   .card .stacks { margin-top: 4px; font-size: 9px; letter-spacing: .5px; }
   .card .tagline { padding-top: 4px; font-size: 8px; letter-spacing: 1px; }
-  .levelup-foot { margin-top: 8px; gap: 10px; }
+  .levelup-foot { margin-top: 8px; gap: 6px 10px; }
   .levelup-foot .btn-ghost { padding: 6px 14px; font-size: 12px; }
+  .mode-opt { padding: 4px 9px; font-size: 10.5px; }
+  .pause-mode-row { margin-bottom: 4px; gap: 6px; }
+  .pm-label { font-size: 9px; }
+  #buff-pick { top: 60px; padding: 6px 9px; font-size: 10px; }
+  #buff-pick .bp-ico { font-size: 13px; }
+  #buff-pick b { font-size: 12px; }
 
   /* ---- 暂停: 头部/按钮固定, 中间双栏各自滚动 ---- */
   .pause-inner { padding: 8px 10px; max-height: calc(100vh - 12px); width: min(1040px, 96vw); overflow: hidden; }

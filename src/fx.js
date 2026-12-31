@@ -158,10 +158,10 @@ export function createFX(world) {
   const smoke = new ParticleSystem(scene, 420, false);
 
   // -------------------- 冲击波环 --------------------
-  const ringGeo = new THREE.RingGeometry(0.82, 1.0, 64, 1);
+  const ringGeo = new THREE.RingGeometry(0.89, 1.0, 48, 1);
   ringGeo.rotateX(-Math.PI / 2);
   const rings = [];
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 24; i++) {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
       color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending, depthWrite: false,
@@ -253,7 +253,7 @@ export function createFX(world) {
         const ease = 1 - Math.pow(1 - k, 2.2);
         const rad = r.r0 + (r.r1 - r.r0) * ease;
         r.mesh.scale.set(rad, 1, rad);
-        r.mesh.material.opacity = r.op * (1 - k) * (1 - k * 0.3);
+        r.mesh.material.opacity = r.op * (1 - k) * (1 - k * 0.5);
         r.mesh.position.y = r.y + r.vRise * k;
       }
       // flashes
@@ -318,7 +318,9 @@ export function createFX(world) {
     ring(x, z, opts = {}) {
       const r = rings[ringCursor]; ringCursor = (ringCursor + 1) % rings.length;
       r.active = true; r.t = 0; r.dur = opts.dur || 0.45;
-      r.r0 = opts.r0 ?? 0.3; r.r1 = opts.r1 ?? 4; r.op = opts.opacity ?? 0.9;
+      // 全局限幅: 冲击环只作为克制的轮廓提示, 不再用高不透明度加色环叠加成一片亮圈
+      r.r0 = opts.r0 ?? 0.3; r.r1 = opts.r1 ?? 4;
+      r.op = Math.min(0.42, (opts.opacity ?? 0.7) * 0.5);
       r.y = opts.y ?? 0.07; r.vRise = opts.vRise ?? 0;
       r.mesh.material.color.set(opts.color ?? 0xffffff);
       r.mesh.position.set(x, r.y, z);
@@ -362,7 +364,7 @@ export function createFX(world) {
           x + rand(0.3, -0.3), y + rand(0.3, 0), z + rand(0.3, -0.3),
           Math.cos(a) * ce * sp, el * sp * 0.7 + up * sp * 0.5, Math.sin(a) * ce * sp,
           life * rand(1.3, 0.5), size * rand(1.4, 0.5), 0.02,
-          c[0], c[1], c[2], 1, 0.2, opts.drag ?? 2.6, opts.gravity ?? 7,
+          c[0], c[1], c[2], 0.72, 0.15, opts.drag ?? 2.6, opts.gravity ?? 7,
         );
       }
     },
@@ -388,28 +390,28 @@ export function createFX(world) {
       const c = col3(color);
       const y = opts.y ?? 0.5;
       const big = clamp(radius / 3, 0.6, 2.2);
-      // 闪光/光环亮度整体收敛: 避免叠加 Bloom 后泛白刺眼
-      this.flashSprite(x, y + 0.4, z, radius * 1.35, color, 0.14 + 0.04 * big, 0.68);
-      this.flashSprite(x, y + 0.4, z, radius * 0.6, 0xffffff, 0.09, 0.48);
-      this.ring(x, z, { r0: radius * 0.25, r1: radius * 1.5, dur: 0.42 + 0.1 * big, color, opacity: 0.78 });
-      if (opts.ring2 !== false) this.ring(x, z, { r0: radius * 0.1, r1: radius * 1.05, dur: 0.3, color: 0xffffff, opacity: 0.38 });
-      this.light(x, 2.2, z, color, 32 * big, 0.26);
-      this.burst(x, 0.6, z, { count: Math.round(16 * big + 6), color, speedMin: 3, speedMax: 12 * big, size: 0.42, life: 0.55 });
-      this.burst(x, 0.6, z, { count: Math.round(8 * big), color: 0xfff0c8, speedMin: 6, speedMax: 18, size: 0.26, life: 0.35, gravity: 10 });
-      if (opts.smoke !== false) this.smokePuff(x, 0.5, z, { count: Math.round(4 * big), size: 1.2 * big, color: 0x1c1f2a });
+      // 闪光/光环亮度整体收敛: 只保留单层低透明冲击环 + 小闪光, 避免一圈圈爆炸叠加 Bloom 晃眼
+      this.flashSprite(x, y + 0.4, z, radius * 1.05, color, 0.12 + 0.03 * big, 0.4);
+      this.flashSprite(x, y + 0.4, z, radius * 0.45, 0xfff3d6, 0.08, 0.22);
+      this.ring(x, z, { r0: radius * 0.25, r1: radius * 1.4, dur: 0.34 + 0.08 * big, color, opacity: 0.62 });
+      if (opts.ring2 === true) this.ring(x, z, { r0: radius * 0.1, r1: radius * 1.05, dur: 0.28, color, opacity: 0.28 });
+      this.light(x, 2.2, z, color, 10 * big, 0.22);
+      this.burst(x, 0.6, z, { count: Math.round(7 * big + 3), color, speedMin: 3, speedMax: 10 * big, size: 0.34, life: 0.45 });
+      this.burst(x, 0.6, z, { count: Math.round(3 * big), color: 0xffe4b0, speedMin: 5, speedMax: 14, size: 0.22, life: 0.3, gravity: 10 });
+      if (opts.smoke !== false) this.smokePuff(x, 0.5, z, { count: Math.round(3 * big), size: 1.1 * big, color: 0x1c1f2a });
       // 爆炸不再触发屏幕抖动 (仅保留轻微镜头推进)
-      world.fovKick(0.4 * big);
+      world.fovKick(0.15 * big);
     },
 
     /** 枪口焰 */
     muzzleFlash(x, y, z, dx, dz, color = 0xffb347, scale = 1) {
       const c = col3(color);
-      this.flashSprite(x, y, z, 1.3 * scale, color, 0.08, 0.62);
-      this.light(x, y + 0.3, z, color, 16 * scale, 0.1);
-      for (let i = 0; i < 9; i++) {
-        const sp = rand(14, 5) * scale;
+      this.flashSprite(x, y, z, 1.0 * scale, color, 0.07, 0.38);
+      this.light(x, y + 0.3, z, color, 7 * scale, 0.1);
+      for (let i = 0; i < 4; i++) {
+        const sp = rand(12, 5) * scale;
         const sx = (Math.random() - 0.5) * 0.18, sz = (Math.random() - 0.5) * 0.18;
-        sparks.spawn(x, y, z, (dx + sx) * sp, rand(1.2, -0.4), (dz + sz) * sp, rand(0.22, 0.1), 0.38 * scale, 0.03, c[0] * 1.2, c[1] * 1.1, c[2], 1, 0.1, 4.5, 1.5);
+        sparks.spawn(x, y, z, (dx + sx) * sp, rand(1.2, -0.4), (dz + sz) * sp, rand(0.2, 0.1), 0.32 * scale, 0.03, c[0], c[1], c[2], 0.7, 0.08, 4.5, 1.5);
       }
       smoke.spawn(x, y, z, dx * 2 + rand(0.5, -0.5), 0.6, dz * 2 + rand(0.5, -0.5), 0.55, 0.7 * scale, 1.8 * scale, 0.25, 0.25, 0.28, 0.35, 0, 1.8, -0.3);
     },
@@ -417,22 +419,22 @@ export function createFX(world) {
     /** 命中火花 */
     hitSpark(x, y, z, color = 0xffd080, dirX = 0, dirZ = 0) {
       const c = col3(color);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 3; i++) {
         const a = Math.random() * TAU, sp = rand(5, 1.5);
-        sparks.spawn(x, y, z, Math.cos(a) * sp + dirX * 2, rand(2.5, 0.5), Math.sin(a) * sp + dirZ * 2, rand(0.3, 0.12), 0.26, 0.02, c[0], c[1], c[2], 1, 0.1, 3, 8);
+        sparks.spawn(x, y, z, Math.cos(a) * sp + dirX * 2, rand(2.5, 0.5), Math.sin(a) * sp + dirZ * 2, rand(0.26, 0.1), 0.22, 0.02, c[0], c[1], c[2], 0.7, 0.08, 3, 8);
       }
     },
 
     /** 拖尾粒子 */
     trail(x, y, z, color, size = 0.22, life = 0.3) {
       const c = col3(color);
-      sparks.spawn(x + rand(0.06, -0.06), y + rand(0.06, -0.06), z + rand(0.06, -0.06), rand(0.4, -0.4), rand(0.6, 0.1), rand(0.4, -0.4), life, size, 0.01, c[0], c[1], c[2], 0.9, 0, 1.5, -0.5);
+      sparks.spawn(x + rand(0.06, -0.06), y + rand(0.06, -0.06), z + rand(0.06, -0.06), rand(0.4, -0.4), rand(0.6, 0.1), rand(0.4, -0.4), life, size, 0.01, c[0], c[1], c[2], 0.65, 0, 1.5, -0.5);
     },
 
     /** 闪电链 */
     lightning(ax, ay, az, bx, by, bz, color = 0x7fd6ff, life = 0.16) {
       const b = bolts[boltCursor]; boltCursor = (boltCursor + 1) % bolts.length;
-      b.active = true; b.t = 0; b.dur = life; b.op = 1;
+      b.active = true; b.t = 0; b.dur = life; b.op = 0.72;
       const arr = b.geo.attributes.position.array;
       const SEG = 8;
       const dx = bx - ax, dz = bz - az;
@@ -447,7 +449,7 @@ export function createFX(world) {
       }
       b.geo.attributes.position.needsUpdate = true;
       b.mat.color.set(color);
-      b.mat.opacity = 1;
+      b.mat.opacity = 0.72;
       b.line.visible = true;
     },
 
@@ -474,38 +476,37 @@ export function createFX(world) {
 
     /** Boss 击毁大爆炸: 多重闪光/冲击环/火花/浓烟 (亮度已收敛, 避免全屏过曝) */
     bigExplosion(x, z) {
-      this.flashSprite(x, 2, z, 10, 0xffd6a0, 0.3, 0.72);
-      this.flashSprite(x, 1.5, z, 5, 0xffffff, 0.18, 0.5);
-      this.ring(x, z, { r0: 1, r1: 13, dur: 0.8, color: 0xffb060, opacity: 0.75 });
-      this.ring(x, z, { r0: 0.5, r1: 8, dur: 0.6, color: 0xffffff, opacity: 0.42 });
-      this.ring(x, z, { r0: 0.5, r1: 5.5, dur: 0.5, color: 0xff5a2a, opacity: 0.65 });
-      this.light(x, 3, z, 0xffb060, 75, 0.5);
-      this.burst(x, 1.2, z, { count: 75, color: 0xffb060, speedMin: 4, speedMax: 22, size: 0.5, life: 0.9 });
-      this.burst(x, 1.2, z, { count: 40, color: 0xfff0c8, speedMin: 6, speedMax: 26, size: 0.34, life: 0.6, gravity: 12 });
-      this.smokePuff(x, 1, z, { count: 15, size: 2.4, spread: 3.2, color: 0x1c1f2a });
-      world.flash(0.2);
-      world.fovKick(1.6);
+      this.flashSprite(x, 2, z, 7, 0xffd6a0, 0.26, 0.42);
+      this.flashSprite(x, 1.5, z, 3.5, 0xfff0d6, 0.16, 0.24);
+      this.ring(x, z, { r0: 1, r1: 12, dur: 0.75, color: 0xffb060, opacity: 0.66 });
+      this.ring(x, z, { r0: 0.5, r1: 7, dur: 0.55, color: 0xff5a2a, opacity: 0.42 });
+      this.light(x, 3, z, 0xffb060, 26, 0.45);
+      this.burst(x, 1.2, z, { count: 30, color: 0xffb060, speedMin: 4, speedMax: 18, size: 0.38, life: 0.8 });
+      this.burst(x, 1.2, z, { count: 14, color: 0xffe8c0, speedMin: 6, speedMax: 20, size: 0.26, life: 0.5, gravity: 12 });
+      this.smokePuff(x, 1, z, { count: 12, size: 2.2, spread: 3.2, color: 0x1c1f2a });
+      world.flash(0.1);
+      world.fovKick(0.7);
     },
 
     /** 出生传送门 */
     spawnPortal(x, z, color = 0xb46bff) {
       const c = col3(color);
-      this.ring(x, z, { r0: 0.1, r1: 1.5, dur: 0.5, color, opacity: 0.7 });
-      for (let i = 0; i < 10; i++) {
+      // 刷怪频率很高: 出生门只留一圈很淡的提示 + 少量粒子, 避免满屏圈状亮光
+      this.ring(x, z, { r0: 0.1, r1: 1.2, dur: 0.35, color, opacity: 0.34 });
+      for (let i = 0; i < 6; i++) {
         const a = Math.random() * TAU, r = rand(1.0, 0.2);
-        sparks.spawn(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r, 0, rand(4, 1.5), 0, rand(0.45, 0.25), 0.3, 0.02, c[0], c[1], c[2], 0.9, 0.1, 1.2, -1);
+        sparks.spawn(x + Math.cos(a) * r, 0.1, z + Math.sin(a) * r, 0, rand(4, 1.5), 0, rand(0.4, 0.22), 0.26, 0.02, c[0], c[1], c[2], 0.6, 0.08, 1.2, -1);
       }
     },
 
     /** 升级爆发 */
     levelUpBurst(x, z) {
-      this.ring(x, z, { r0: 0.5, r1: 9, dur: 0.7, color: 0xffd166, opacity: 0.6 });
-      this.ring(x, z, { r0: 0.2, r1: 4.5, dur: 0.45, color: 0xffffff, opacity: 0.45 });
-      this.burst(x, 1.2, z, { count: 40, color: 0xffd166, speedMin: 3, speedMax: 11, size: 0.4, life: 0.9, gravity: 2 });
-      this.burst(x, 1.2, z, { count: 18, color: 0x8ef2ff, speedMin: 2, speedMax: 8, size: 0.32, life: 0.8, gravity: 1 });
-      this.flashSprite(x, 1.6, z, 6, 0xffe6a0, 0.3, 0.6);
-      this.light(x, 3, z, 0xffd166, 55, 0.4);
-      world.flash(0.18);
+      this.ring(x, z, { r0: 0.5, r1: 8, dur: 0.6, color: 0xffd166, opacity: 0.5 });
+      this.burst(x, 1.2, z, { count: 18, color: 0xffd166, speedMin: 3, speedMax: 9, size: 0.32, life: 0.8, gravity: 2 });
+      this.burst(x, 1.2, z, { count: 8, color: 0x8ef2ff, speedMin: 2, speedMax: 7, size: 0.26, life: 0.7, gravity: 1 });
+      this.flashSprite(x, 1.6, z, 4, 0xffe6a0, 0.25, 0.32);
+      this.light(x, 3, z, 0xffd166, 18, 0.35);
+      world.flash(0.08);
     },
 
     /** 飘字 */

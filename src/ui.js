@@ -27,6 +27,8 @@ export function createUI() {
     danger: $('danger'),
     buffList: $('buffs-list'),
     buffCount: $('buff-count'),
+    buffPick: $('buff-pick'),
+    buffPickCount: $('buff-pick-count'),
     toast: $('toast'),
     menu: $('menu'),
     levelup: $('levelup'),
@@ -312,6 +314,14 @@ export function createUI() {
         for (const id of owned) total += run.upgrades.get(id) || 0;
         setText(el.buffCount, String(total));
       }
+
+      // 手动累计模式: 待选强化按钮 (只在局内有攒着的升级次数时出现)
+      if (el.buffPick) {
+        const pend = R.pendingLevels || 0;
+        const showPick = run.cardMode === 'manual' && pend > 0 && run.state === 'playing';
+        el.buffPick.classList.toggle('hidden', !showPick);
+        if (showPick) setText(el.buffPickCount, '×' + pend);
+      }
     },
 
     /** 升级选牌 (opts: { title, kicker, sub } 用于宝箱等特殊三选一) */
@@ -447,8 +457,8 @@ export function createUI() {
       gpConnected = !!connected;
       const tip = document.getElementById('tip-bar');
       if (tip) tip.textContent = connected
-        ? '左摇杆 移动 · 主炮自动索敌开火 · Y 切换视角 · ✕ 暂停 · ☰ 静音'
-        : 'WASD / 方向键 移动 · 主炮自动索敌开火 · V 切换视角 · P 暂停 · M 静音';
+        ? '左摇杆 移动 · 主炮自动索敌开火 · X 待选强化 · Y 切换视角 · ✕ 暂停 · ☰ 静音'
+        : 'WASD / 方向键 移动 · 自动开火 · V 视角 · B 待选强化 · T 选牌方式 · P 暂停 · M 静音';
       const mc = document.querySelector('.menu-controls');
       if (mc) mc.innerHTML = connected
         ? '<div><kbd>左摇杆</kbd> 移动坦克 &nbsp;·&nbsp; <kbd>Y</kbd> 切换视角</div><div><kbd>A</kbd><kbd>B</kbd><kbd>X</kbd> 升级选牌 &nbsp;·&nbsp; <kbd>✕</kbd> 暂停 &nbsp;·&nbsp; <kbd>☰</kbd> 静音</div>'
@@ -473,6 +483,19 @@ export function createUI() {
 
     /** 注入当前强化层数查询 (升级卡显示"已有 N 层") */
     setUpgradesGetter(fn) { ownedGetter = fn; },
+    /** 同步选牌模式按钮高亮 (自动弹出 / 累计手动) */
+    setCardMode(mode) {
+      const m = mode === 'manual' ? 'manual' : 'auto';
+      ui._cardMode = m;
+      for (const sw of document.querySelectorAll('.mode-switch')) {
+        for (const b of sw.querySelectorAll('.mode-opt')) {
+          const on = b.dataset.cardMode === m;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+      }
+    },
+    onBuffPickClick: null, // HUD 待选强化按钮点击回调 (由 main 注入: 打开选牌)
     onBuffIconClick: null, // HUD 强化图标点击回调 (由 main 注入: 暂停并打开详情)
   };
 
@@ -501,6 +524,10 @@ export function createUI() {
     if (!node) return;
     const id = node.getAttribute('data-buff');
     if (ui.onBuffIconClick) ui.onBuffIconClick(id);
+  });
+  if (el.buffPick) el.buffPick.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    if (ui.onBuffPickClick) ui.onBuffPickClick();
   });
 
   return ui;

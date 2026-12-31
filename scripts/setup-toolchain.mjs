@@ -14,9 +14,10 @@
 // Usage: node scripts/setup-toolchain.mjs [--force]
 import fs from 'node:fs';
 import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
 import { spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,14 +45,37 @@ function exists(p) {
   return fs.existsSync(p);
 }
 
-async function download(url, dest) {
+function download(url, dest, redirects = 0) {
   console.log(`[download] ${url}`);
-  const res = await fetch(url, { redirect: 'follow' });
-  if (!res.ok || !res.body) throw new Error(`HTTP ${res.status} for ${url}`);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  const tmp = `${dest}.part`;
-  await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(tmp));
-  fs.renameSync(tmp, dest);
+  return new Promise((resolve, reject) => {
+    const client = url.startsWith('https:') ? https : http;
+    const req = client.get(url, { headers: { 'User-Agent': 'steel-storm-build/1.0' } }, (res) => {
+      const status = res.statusCode || 0;
+      if (status >= 300 && status < 400 && res.headers.location) {
+        res.resume();
+        if (redirects >= 8) {
+          reject(new Error(`too many redirects for ${url}`));
+          return;
+        }
+        resolve(download(new URL(res.headers.location, url).href, dest, redirects + 1));
+        return;
+      }
+      if (status !== 200) {
+        res.resume();
+        reject(new Error(`HTTP ${status} for ${url}`));
+        return;
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const tmp = `${dest}.part`;
+      pipeline(res, fs.createWriteStream(tmp))
+        .then(() => {
+          fs.renameSync(tmp, dest);
+          resolve();
+        })
+        .catch(reject);
+    });
+    req.on('error', reject);
+  });
 }
 
 async function ensureRustup() {
@@ -60,7 +84,23 @@ async function ensureRustup() {
     return;
   }
   if (!exists(RUSTUP_INIT)) {
-    await download('https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe', RUSTUP_INIT);
+    const mirrors = [
+      `${DIST_SERVER}/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe`,
+      'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe'
+    ];
+    let lastErr = null;
+    for (const url of mirrors) {
+      try {
+        await download(url, RUSTUP_INIT);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        fs.rmSync(`${RUSTUP_INIT}.part`, { force: true });
+        console.warn(`[download] failed: ${err.message}`);
+      }
+    }
+    if (lastErr) throw lastErr;
   }
   console.log('[rust] installing stable-x86_64-pc-windows-gnu (minimal)');
   run(RUSTUP_INIT, ['-y', '--default-host', 'x86_64-pc-windows-gnu', '--profile', 'minimal', '--default-toolchain', 'stable', '--no-modify-path'], {
@@ -79,10 +119,10 @@ function writeCargoConfig() {
   fs.mkdirSync(dir, { recursive: true });
   const config = path.join(dir, 'config.toml');
   fs.writeFileSync(config, `[source.crates-io]
-replace-with = "tuna"
+replace-with = "ustc"
 
-[source.tuna]
-registry = "sparse+https://mirrors.tuna.tsinghua.edu.cn/crates.io-index/"
+[source.ustc]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
 
 [net]
 git-fetch-with-cli = true

@@ -139,6 +139,8 @@ function onActionKey(code) {
   if (code === 'KeyP' || code === 'Escape') { togglePause(); return; }
   if (code === 'KeyM') { const m = toggleMute(); ui.toastBig(m ? '静音' : '声音开启', '', 700); return; }
   if (code === 'KeyV') { toggleView(); return; }
+  if (code === 'KeyB') { if (game.openBuffPicker()) sfx.click(); return; }
+  if (code === 'KeyT') { toggleCardMode(); return; }
   if (st === 'over' || st === 'paused') { if (code === 'KeyR') restart(); return; }
   if (st === 'levelup') {
     if (code === 'Digit1') pickCard(0);
@@ -162,6 +164,7 @@ function onGamepadButton(btn) {
     else if (btn === 3) reroll();      // Y = 重抽
     return;
   }
+  if (btn === 2) { if (game.openBuffPicker()) sfx.click(); return; } // X = 手动打开攒着的强化选牌 (战斗中)
   if (NAV_STATES.has(st)) {
     // 界面导航: 十字键移动焦点, A 确认, B (暂停时) 继续
     if (btn === 12) { navMove('up'); return; }
@@ -185,6 +188,16 @@ function toggleView(force) {
   if (st === 'playing') ui.toastBig(v.name, v.sub, 900);
 }
 
+function toggleCardMode() {
+  const next = game.G.cardMode === 'manual' ? 'auto' : 'manual';
+  game.setCardMode(next);
+  sfx.click();
+  ui.toastBig(
+    next === 'manual' ? '累计手动选牌' : '自动弹出选牌',
+    next === 'manual' ? '升级次数会攒着，点右侧按钮或按 B 打开' : '每次升级立即弹出选牌',
+    1300,
+  );
+}
 function pickCard(i) {
   const el = document.querySelectorAll('#cards .card')[i];
   if (el) el.click();
@@ -361,6 +374,20 @@ function refreshHints() {
 }
 ui.setUpgradesGetter((id) => game.G.upgrades.get(id) || 0);
 ui.setViewMode(world.getView().index);
+// 选牌模式切换 (自动弹出 / 累计手动), 选牌页与暂停页的开关按钮共用
+ui.setCardMode(game.G.cardMode);
+ui.onBuffPickClick = () => { if (game.openBuffPicker()) sfx.click(); };
+for (const b of document.querySelectorAll('.mode-switch .mode-opt')) {
+  b.addEventListener('click', () => {
+    game.setCardMode(b.dataset.cardMode);
+    sfx.click();
+    if (game.G.state !== 'levelup' && b.dataset.cardMode === 'manual') {
+      ui.toastBig('累计手动选牌', '升级次数会攒着，点右侧按钮或按 B 打开', 1300);
+    } else if (game.G.state !== 'levelup' && b.dataset.cardMode === 'auto') {
+      ui.toastBig('自动弹出选牌', '每次升级立即弹出选牌', 1000);
+    }
+  });
+}
 // 点击 HUD 强化图标: 暂停并打开该强化的详情面板
 ui.onBuffIconClick = (id) => {
   if (game.G.state === 'playing') { togglePause(true); ui.selectBuff(id); }
@@ -475,6 +502,8 @@ window.__steel = {
   G: () => game.G,
   gamepad: () => gp.state,
   view: (i) => toggleView(i),
+  cardMode: (m) => game.setCardMode(m),
+  openPicker: () => game.openBuffPicker(),
   power: () => game.debugPower(),
   models: () => enemyModelStats(),
   biome: (id) => game.debugBiome(id),   // 调试切换生态区舞台: wasteland/lava/crystal/industrial/hive

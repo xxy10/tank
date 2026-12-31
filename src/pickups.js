@@ -128,8 +128,8 @@ export function createPickups(world, fx) {
         p.x += p.vx * dt; p.z += p.vz * dt;
         p.vx *= Math.exp(-2.5 * dt); p.vz *= Math.exp(-2.5 * dt);
       }
-      // 漂浮 + 旋转
-      p.mesh.position.set(p.x, 0.45 + Math.sin(p.phase) * 0.12 + p.age * 0.15, p.z);
+      // 漂浮 + 旋转 (只做上下浮动, 不随时间升高; 原先 age*0.15 会让碎片飘到空中)
+      p.mesh.position.set(p.x, 0.45 + Math.sin(p.phase) * 0.12, p.z);
       p.mesh.rotation.y += dt * 3.2;
       p.mesh.rotation.x += dt * 1.4;
       // 移动后重新判定: 车体任意部位贴到碎片即拾取 (不再只看坦克中心距离)

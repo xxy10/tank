@@ -22,7 +22,7 @@ export function eliteTierDef(tier) {
   if (n > 512) {
     const k = n - 1;
     return {
-      id: n, name: `超阶精英 Lv.${n}`, scale: 1.35 + 0.3 * k, hp: 3.5 * Math.pow(1.75, k),
+      id: n, name: `超阶精英 Lv.${n}`, scale: Math.min(2.2, 1.25 + 0.16 * k), hp: 3.5 * Math.pow(1.75, k),
       dmg: 1.3 * Math.pow(1.17, k), xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(n - 1) % ELITE_AURA_COLORS.length], drop: 1,
@@ -34,7 +34,9 @@ export function eliteTierDef(tier) {
     _eliteTierCache.push({
       id: i,
       name: i <= ELITE_NAMES.length ? ELITE_NAMES[i - 1] : `超阶领主 Lv.${i}`,
-      scale: 1.35 + 0.3 * k,
+      // 阶级仍然无上限 (血量/伤害/经验继续指数增长), 但视觉/碰撞体型封顶在 2.2 倍,
+      // 避免高阶精英大到遮挡整个屏幕
+      scale: Math.min(2.2, 1.25 + 0.16 * k),
       hp: 3.5 * Math.pow(1.75, k),
       dmg: 1.3 * Math.pow(1.17, k),
       xp: 4 * Math.pow(1.9, k),

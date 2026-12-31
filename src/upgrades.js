@@ -1,5 +1,5 @@
 // ============================================================
-// upgrades.js — 128 张强化卡 / 属性重算 / 抽卡算法
+// upgrades.js — 184 张强化卡 (135 基础 + 49 升华) / 属性重算 / 抽卡算法
 // ============================================================
 import { weightedPick, randInt } from './util.js';
 
@@ -22,6 +22,7 @@ export const BASE_STATS = {
   area: 1, projSpeed: 1,
   crit: 0.05, critMult: 1.5,
   pierce: 0, multishot: 0,
+  flatDmg: 0, projSize: 1, splitShards: 0,
   pickup: 1.8, xpGain: 1,
   luck: 0, rerolls: 1,
   lifesteal: 0, thorns: 0,
@@ -73,157 +74,192 @@ for (const [w, cn, icon] of WEAPONS) {
     });
   });
 }
+// 所有武器/属性成长均为克制的低倍率与加法叠加, 卡面数值与实际效果一致,
+// 避免几十个百分比乘算叠加导致几分钟后挂机平推。
 function W(name) {
   return {
-    cannon: (lv) => lv >= 5 ? '主炮伤害 +80%，爆炸范围 +60%，双管齐发' : `主炮伤害 +${10 * (lv - 1)}%${lv >= 4 ? '，额外 +1 发弹药' : ''}`,
-    mg: (lv) => lv >= 5 ? '射速 +100%，穿透 +2，双联枪管' : `射速 +${20 * (lv - 1)}%${lv >= 3 ? '，穿透 +1' : ''}`,
-    missile: (lv) => lv >= 5 ? '一次齐射 6 枚，转向更快' : `一次齐射 ${lv} 枚导弹，伤害 +${25 * (lv - 1)}%`,
-    laser: (lv) => lv >= 5 ? '光束持续 1.2s，宽度 +100%' : `光束时长 +${0.1 * (lv - 1)}s，宽度 +${20 * (lv - 1)}%`,
-    chain: (lv) => lv >= 5 ? '跳跃 7 次，附带麻痹' : `可跳跃 ${lv + 1} 个目标，伤害 +${25 * (lv - 1)}%`,
-    drone: (lv) => lv >= 5 ? `${lv} 架无人机环绕，速射模式` : `${lv} 架护卫无人机环绕自动开火`,
-    mine: (lv) => lv >= 5 ? '场上 11 颗，一次布设 2 颗' : `场上 ${3 + lv} 颗地雷，伤害 +${25 * (lv - 1)}%`,
-    flamer: (lv) => lv >= 5 ? '蓝焰：射程与燃烧大幅提升' : `射程 +${15 * (lv - 1)}%，燃烧伤害 +${50 * (lv - 1)}%`,
-    tesla: (lv) => lv >= 5 ? '范围 +60%，电击附带减速' : `范围 +${20 * (lv - 1)}%，频率 +${30 * (lv - 1)}%`,
-    mortar: (lv) => lv >= 5 ? '齐射 5 发，冷却减半' : `齐射 ${lv} 发，冷却 -${lv >= 3 ? 25 : 0}%`,
-    nova: (lv) => lv >= 5 ? '双重新星，半径 +80%' : `半径 +${20 * (lv - 1)}%，冷却 -${lv >= 3 ? 25 : 0}%`,
+    cannon: (lv) => lv >= 5 ? '主炮伤害 +64%，爆炸范围 +30%'
+      : lv === 4 ? '主炮伤害 +48%，额外 +1 发弹药' : `主炮伤害 +${16 * (lv - 1)}%`,
+    mg: (lv) => lv >= 5 ? '机枪伤害 +48%，射速 +40%'
+      : lv === 4 ? '机枪伤害 +36%，射速 +30%，双联枪管（总伤 +24%）'
+        : lv === 3 ? '机枪伤害 +24%，射速 +20%，穿透 +1' : '机枪伤害 +12%，射速 +10%',
+    missile: (lv) => lv >= 5 ? '一次齐射 5 枚，导弹伤害 +56%'
+      : `一次齐射 ${lv} 枚导弹，伤害 +${14 * (lv - 1)}%${lv === 4 ? '，转向更快' : ''}`,
+    laser: (lv) => lv >= 5 ? '光束时长 +0.32s，伤害 +72%，宽度 +48%'
+      : lv === 4 ? '光束时长 +0.24s，伤害 +54%，冷却 -20%'
+        : lv === 3 ? '光束时长 +0.16s，伤害 +36%，宽度 +24%' : '光束时长 +0.08s，伤害 +18%',
+    chain: (lv) => lv >= 5 ? '跳跃 6 个目标，伤害 +72%，附带麻痹'
+      : `跳跃 ${1 + lv} 个目标，伤害 +${18 * (lv - 1)}%${lv >= 4 ? '，冷却 -20%' : ''}`,
+    drone: (lv) => lv >= 5 ? '5 架无人机，伤害 +56%，射速 +20%'
+      : lv === 4 ? '4 架无人机，伤害 +42%，穿透 +1'
+        : lv === 3 ? '3 架无人机，伤害 +28%' : '2 架护卫无人机环绕自动开火',
+    mine: (lv) => lv >= 5 ? '地雷伤害 +72%，一次布设 2 颗'
+      : lv === 4 ? '地雷伤害 +54%，爆炸范围 +30%'
+        : lv === 3 ? '地雷伤害 +36%，布雷速度 +20%' : '地雷伤害 +18%，场上容量 +1',
+    flamer: (lv) => lv >= 5 ? '蓝焰：伤害 +72%，燃烧 +100%，射程 +48%'
+      : lv === 4 ? '射程 +36%，伤害 +54%，燃烧 +75%'
+        : lv === 3 ? '射程 +24%，伤害 +36%，燃烧 +50%' : '射程 +12%，伤害 +18%，燃烧 +25%',
+    tesla: (lv) => lv >= 5 ? '范围 +60%，伤害 +72%，电击减速'
+      : lv === 4 ? '范围 +45%，伤害 +54%，附带短暂麻痹'
+        : lv === 3 ? '范围 +30%，伤害 +36%，频率 +20%' : '范围 +15%，伤害 +18%',
+    mortar: (lv) => lv >= 5 ? '齐射 5 发，伤害 +72%，爆炸范围 +40%'
+      : lv === 4 ? '齐射 4 发，伤害 +54%，爆炸范围 +30%'
+        : lv === 3 ? '齐射 3 发，伤害 +36%，冷却 -15%' : '齐射 2 发，伤害 +18%',
+    nova: (lv) => lv >= 5 ? '半径 +48%，伤害 +80%'
+      : lv === 4 ? '半径 +36%，伤害 +60%，击退更强'
+        : lv === 3 ? '半径 +24%，伤害 +40%，冷却 -20%' : '半径 +12%，伤害 +20%',
   }[name];
 }
 
-// ---------- B. 火力属性 26 张 ----------
+// ---------- B. 火力属性 32 张 (低数值加法叠加, 每张最多 3 层) ----------
 const statCard = (id, name, icon, rarity, desc, apply) =>
   card({ id, kind: 'stat', name, icon, rarity, desc, apply });
 
-statCard('dmg1', '高能装药 I', '🧨', 'r1', '全武器伤害 +12%', (s) => { s.damage *= 1.12; });
-statCard('dmg2', '高能装药 II', '🧨', 'r2', '全武器伤害 +22%（可叠加 I）', (s) => { s.damage *= 1.10; });
-statCard('dmg3', '高能装药 III', '🧨', 'r3', '全武器伤害 +35%（可叠加 I/II）', (s) => { s.damage *= 1.13; });
-statCard('rate1', '自动装弹机 I', '⚙️', 'r1', '射速 +12%', (s) => { s.fireRate *= 1.12; });
-statCard('rate2', '自动装弹机 II', '⚙️', 'r2', '射速 +22%（可叠加 I）', (s) => { s.fireRate *= 1.10; });
-statCard('rate3', '自动装弹机 III', '⚙️', 'r3', '射速 +35%（可叠加 I/II）', (s) => { s.fireRate *= 1.13; });
-statCard('cd1', '超频核心 I', '🔋', 'r2', '冷却缩减 +8%', (s) => { s.cooldown *= 0.92; });
-statCard('cd2', '超频核心 II', '🔋', 'r3', '冷却缩减 +15%（可叠加 I）', (s) => { s.cooldown *= 0.93; });
-statCard('cd3', '超频核心 III', '🔋', 'r4', '冷却缩减 +24%（可叠加 I/II）', (s) => { s.cooldown *= 0.94; });
-statCard('crit1', '精密瞄具 I', '🎯', 'r2', '暴击率 +8%', (s) => { s.crit += 0.08; });
-statCard('crit2', '精密瞄具 II', '🎯', 'r3', '暴击率 +15%（可叠加 I）', (s) => { s.crit += 0.07; });
-statCard('crit3', '精密瞄具 III', '🎯', 'r4', '暴击率 +25%（可叠加 I/II）', (s) => { s.crit += 0.10; });
-statCard('critm1', '致命打击 I', '💢', 'r2', '暴击伤害 +30%', (s) => { s.critMult += 0.30; });
-statCard('critm2', '致命打击 II', '💢', 'r3', '暴击伤害 +60%（可叠加 I）', (s) => { s.critMult += 0.30; });
-statCard('critm3', '致命打击 III', '💢', 'r4', '暴击伤害 +100%（可叠加 I/II）', (s) => { s.critMult += 0.40; });
-statCard('area1', '扩爆装药 I', '🎆', 'r1', '爆炸范围 +15%', (s) => { s.area *= 1.15; });
-statCard('area2', '扩爆装药 II', '🎆', 'r2', '爆炸范围 +28%（可叠加 I）', (s) => { s.area *= 1.13; });
-statCard('area3', '扩爆装药 III', '🎆', 'r3', '爆炸范围 +45%（可叠加 I/II）', (s) => { s.area *= 1.17; });
-statCard('pspd1', '涡轮增压 I', '💨', 'r1', '弹速 +20%', (s) => { s.projSpeed *= 1.2; });
-statCard('pspd2', '涡轮增压 II', '💨', 'r2', '弹速 +40%（可叠加 I）', (s) => { s.projSpeed *= 1.2; });
-statCard('pspd3', '涡轮增压 III', '💨', 'r3', '弹速 +70%（可叠加 I/II）', (s) => { s.projSpeed *= 1.3; });
-statCard('pierce1', '穿甲弹芯 I', '➡️', 'r2', '弹药穿透 +1', (s) => { s.pierce += 1; });
-statCard('pierce2', '穿甲弹芯 II', '➡️', 'r3', '弹药穿透 +2（可叠加 I）', (s) => { s.pierce += 1; });
-statCard('pierce3', '穿甲弹芯 III', '➡️', 'r4', '弹药穿透 +3（可叠加 I/II）', (s) => { s.pierce += 1; });
+statCard('dmg1', '高能装药 I', '🧨', 'r1', '全武器伤害 +4%（可叠加 3 层）', (s) => { s.damage += 0.04; });
+statCard('dmg2', '高能装药 II', '🧨', 'r2', '全武器伤害 +5%（可叠加 3 层）', (s) => { s.damage += 0.05; });
+statCard('dmg3', '高能装药 III', '🧨', 'r3', '全武器伤害 +6%（可叠加 3 层）', (s) => { s.damage += 0.06; });
+statCard('rate1', '自动装弹机 I', '⚙️', 'r1', '射速 +4%（可叠加 3 层）', (s) => { s.fireRate += 0.04; });
+statCard('rate2', '自动装弹机 II', '⚙️', 'r2', '射速 +5%（可叠加 3 层）', (s) => { s.fireRate += 0.05; });
+statCard('rate3', '自动装弹机 III', '⚙️', 'r3', '射速 +6%（可叠加 3 层）', (s) => { s.fireRate += 0.06; });
+statCard('cd1', '超频核心 I', '🔋', 'r2', '武器冷却 -2%（可叠加 3 层）', (s) => { s.cooldown -= 0.02; });
+statCard('cd2', '超频核心 II', '🔋', 'r3', '武器冷却 -3%（可叠加 3 层）', (s) => { s.cooldown -= 0.03; });
+statCard('cd3', '超频核心 III', '🔋', 'r4', '武器冷却 -4%（可叠加 3 层）', (s) => { s.cooldown -= 0.04; });
+statCard('crit1', '精密瞄具 I', '🎯', 'r2', '暴击率 +2%（可叠加 3 层）', (s) => { s.crit += 0.02; });
+statCard('crit2', '精密瞄具 II', '🎯', 'r3', '暴击率 +3%（可叠加 3 层）', (s) => { s.crit += 0.03; });
+statCard('crit3', '精密瞄具 III', '🎯', 'r4', '暴击率 +4%（可叠加 3 层）', (s) => { s.crit += 0.04; });
+statCard('critm1', '致命打击 I', '💢', 'r2', '暴击伤害 +10%（可叠加 3 层）', (s) => { s.critMult += 0.10; });
+statCard('critm2', '致命打击 II', '💢', 'r3', '暴击伤害 +12%（可叠加 3 层）', (s) => { s.critMult += 0.12; });
+statCard('critm3', '致命打击 III', '💢', 'r4', '暴击伤害 +15%（可叠加 3 层）', (s) => { s.critMult += 0.15; });
+statCard('area1', '扩爆装药 I', '🎆', 'r1', '爆炸范围 +4%（可叠加 3 层）', (s) => { s.area += 0.04; });
+statCard('area2', '扩爆装药 II', '🎆', 'r2', '爆炸范围 +5%（可叠加 3 层）', (s) => { s.area += 0.05; });
+statCard('area3', '扩爆装药 III', '🎆', 'r3', '爆炸范围 +6%（可叠加 3 层）', (s) => { s.area += 0.06; });
+statCard('pspd1', '涡轮增压 I', '💨', 'r1', '弹速 +5%（可叠加 3 层）', (s) => { s.projSpeed += 0.05; });
+statCard('pspd2', '涡轮增压 II', '💨', 'r2', '弹速 +6%（可叠加 3 层）', (s) => { s.projSpeed += 0.06; });
+statCard('pspd3', '涡轮增压 III', '💨', 'r3', '弹速 +7%（可叠加 3 层）', (s) => { s.projSpeed += 0.07; });
+statCard('pierce1', '穿甲弹芯 I', '➡️', 'r2', '弹药穿透 +1（可叠加）', (s) => { s.pierce += 1; });
+statCard('pierce2', '穿甲弹芯 II', '➡️', 'r3', '弹药穿透 +1（可叠加）', (s) => { s.pierce += 1; });
+statCard('pierce3', '穿甲弹芯 III', '➡️', 'r4', '弹药穿透 +1（可叠加）', (s) => { s.pierce += 1; });
 statCard('multi1', '多重装填 I', '🔲', 'r3', '主炮额外 +1 发弹药', (s) => { s.multishot += 1; });
-statCard('multi2', '多重装填 II', '🔲', 'r4', '主炮额外 +2 发弹药（可叠加 I）', (s) => { s.multishot += 1; });
+statCard('multi2', '多重装填 II', '🔲', 'r4', '主炮额外 +1 发弹药（可叠加）', (s) => { s.multishot += 1; });
+// 固定数值成长: 不随百分比膨胀, 每次命中额外附加固定伤害 (按武器攻速/强度折算)
+statCard('flat1', '高密度弹芯 I', '🔩', 'r2', '全武器固定伤害 +0.5（按武器折算，可叠加 3 层）', (s) => { s.flatDmg += 0.5; });
+statCard('flat2', '高密度弹芯 II', '🔩', 'r3', '全武器固定伤害 +0.8（按武器折算，可叠加 3 层）', (s) => { s.flatDmg += 0.8; });
+statCard('flat3', '高密度弹芯 III', '🔩', 'r4', '全武器固定伤害 +1（按武器折算，可叠加 3 层）', (s) => { s.flatDmg += 1.0; });
+// 体积成长: 弹丸体积/命中范围与爆炸范围同步小幅增加
+statCard('size1', '重型弹体 I', '⚪', 'r1', '弹丸体积与命中范围 +5%（可叠加 3 层）', (s) => { s.projSize += 0.05; });
+statCard('size2', '重型弹体 II', '⚪', 'r2', '弹丸体积与命中范围 +7%（可叠加 3 层）', (s) => { s.projSize += 0.07; });
+statCard('size3', '重型弹体 III', '⚪', 'r3', '弹丸体积与命中范围 +9%（可叠加 3 层）', (s) => { s.projSize += 0.09; });
 
 // ---------- C. 生存 18 张 ----------
-statCard('hp1', '复合装甲 I', '🛡️', 'r1', '最大生命 +20', (s) => { s.maxHp += 20; });
-statCard('hp2', '复合装甲 II', '🛡️', 'r2', '最大生命 +40（可叠加 I）', (s) => { s.maxHp += 20; });
-statCard('hp3', '复合装甲 III', '🛡️', 'r3', '最大生命 +70（可叠加 I/II）', (s) => { s.maxHp += 30; });
-statCard('armor1', '反应装甲 I', '🟥', 'r2', '受到伤害 -6%', (s) => { s.armor = Math.min(0.75, s.armor + 0.06); });
-statCard('armor2', '反应装甲 II', '🟥', 'r3', '受到伤害 -12%（可叠加 I）', (s) => { s.armor = Math.min(0.75, s.armor + 0.06); });
-statCard('armor3', '反应装甲 III', '🟥', 'r4', '受到伤害 -20%（可叠加 I/II）', (s) => { s.armor = Math.min(0.75, s.armor + 0.08); });
-statCard('regen1', '纳米修复 I', '🩹', 'r2', '生命回复 +1/s', (s) => { s.regen += 1; });
-statCard('regen2', '纳米修复 II', '🩹', 'r3', '生命回复 +2.5/s（可叠加 I）', (s) => { s.regen += 1.5; });
-statCard('regen3', '纳米修复 III', '🩹', 'r4', '生命回复 +4.5/s（可叠加 I/II）', (s) => { s.regen += 2; });
-statCard('shield1', '能量护盾 I', '🔵', 'r2', '护盾上限 +25，回复 +3/s', (s) => { s.shieldMax += 25; s.shieldRegen += 3; });
-statCard('shield2', '能量护盾 II', '🔵', 'r3', '护盾上限 +50，回复 +5/s（可叠加 I）', (s) => { s.shieldMax += 25; s.shieldRegen += 2; });
-statCard('shield3', '能量护盾 III', '🔵', 'r4', '护盾上限 +90，回复 +8/s（可叠加 I/II）', (s) => { s.shieldMax += 40; s.shieldRegen += 3; });
-statCard('lifes1', '嗜血回路 I', '🩸', 'r3', '击杀回复 1.5 生命', (s) => { s.lifesteal += 1.5; });
-statCard('lifes2', '嗜血回路 II', '🩸', 'r4', '击杀回复 3 生命，速度 +5%（可叠加 I）', (s) => { s.lifesteal += 1.5; s.speed *= 1.05; });
-statCard('thorn1', '荆棘装甲 I', '🌵', 'r2', '接触伤害反弹 15%', (s) => { s.thorns += 0.15; });
-statCard('thorn2', '荆棘装甲 II', '🌵', 'r3', '接触伤害反弹 35%（可叠加 I）', (s) => { s.thorns += 0.2; });
+statCard('hp1', '复合装甲 I', '🛡️', 'r1', '最大生命 +10（可叠加 3 层）', (s) => { s.maxHp += 10; });
+statCard('hp2', '复合装甲 II', '🛡️', 'r2', '最大生命 +15（可叠加 3 层）', (s) => { s.maxHp += 15; });
+statCard('hp3', '复合装甲 III', '🛡️', 'r3', '最大生命 +20（可叠加 3 层）', (s) => { s.maxHp += 20; });
+statCard('armor1', '反应装甲 I', '🟥', 'r2', '受到伤害 -2%（可叠加 3 层）', (s) => { s.armor += 0.02; });
+statCard('armor2', '反应装甲 II', '🟥', 'r3', '受到伤害 -2.5%（可叠加 3 层）', (s) => { s.armor += 0.025; });
+statCard('armor3', '反应装甲 III', '🟥', 'r4', '受到伤害 -3%（可叠加 3 层）', (s) => { s.armor += 0.03; });
+statCard('regen1', '纳米修复 I', '🩹', 'r2', '生命回复 +0.3/秒（可叠加 3 层）', (s) => { s.regen += 0.3; });
+statCard('regen2', '纳米修复 II', '🩹', 'r3', '生命回复 +0.4/秒（可叠加 3 层）', (s) => { s.regen += 0.4; });
+statCard('regen3', '纳米修复 III', '🩹', 'r4', '生命回复 +0.5/秒（可叠加 3 层）', (s) => { s.regen += 0.5; });
+statCard('shield1', '能量护盾 I', '🔵', 'r2', '护盾上限 +8，回复 +0.5/秒（可叠加 3 层）', (s) => { s.shieldMax += 8; s.shieldRegen += 0.5; });
+statCard('shield2', '能量护盾 II', '🔵', 'r3', '护盾上限 +12，回复 +0.8/秒（可叠加 3 层）', (s) => { s.shieldMax += 12; s.shieldRegen += 0.8; });
+statCard('shield3', '能量护盾 III', '🔵', 'r4', '护盾上限 +18，回复 +1.2/秒（可叠加 3 层）', (s) => { s.shieldMax += 18; s.shieldRegen += 1.2; });
+statCard('lifes1', '嗜血回路 I', '🩸', 'r3', '击杀回复 0.1 生命（可叠加 3 层）', (s) => { s.lifesteal += 0.1; });
+statCard('lifes2', '嗜血回路 II', '🩸', 'r4', '击杀回复 0.15 生命，速度 +2%（可叠加 3 层）', (s) => { s.lifesteal += 0.15; s.speed *= 1.02; });
+statCard('thorn1', '荆棘装甲 I', '🌵', 'r2', '接触伤害反弹 4%（可叠加 3 层）', (s) => { s.thorns += 0.04; });
+statCard('thorn2', '荆棘装甲 II', '🌵', 'r3', '接触伤害反弹 5%（可叠加 3 层）', (s) => { s.thorns += 0.05; });
 statCard('repair_kit', '紧急维修', '🔧', 'r2', '立即回复 50% 生命，最大生命 +15（最多 3 次）', (s) => { s.maxHp += 15; });
 statCard('revive', '不死协议', '♾️', 'r4', '死亡时复活一次，恢复 50% 生命', (s) => { s.revive += 1; });
 
 // ---------- D. 机动/经济 17 张 ----------
-statCard('spd1', '涡轮引擎 I', '🏎️', 'r1', '移动速度 +8%', (s) => { s.speed *= 1.08; });
-statCard('spd2', '涡轮引擎 II', '🏎️', 'r2', '移动速度 +15%（可叠加 I）', (s) => { s.speed *= 1.07; });
-statCard('spd3', '涡轮引擎 III', '🏎️', 'r3', '移动速度 +24%（可叠加 I/II）', (s) => { s.speed *= 1.09; });
-statCard('accel1', '履带强化 I', '🔩', 'r2', '加速 +25%，转向 +20%', (s) => { s.accel *= 1.25; s.turnRate *= 1.2; });
-statCard('accel2', '履带强化 II', '🔩', 'r3', '加速 +50%，转向 +40%（可叠加 I）', (s) => { s.accel *= 1.25; s.turnRate *= 1.2; });
-statCard('pickup1', '磁力吸取 I', '🧲', 'r1', '拾取范围 +50%，吸附更远的碎片', (s) => { s.pickup *= 1.5; });
-statCard('pickup2', '磁力吸取 II', '🧲', 'r2', '拾取范围 +60%（可叠加 I）', (s) => { s.pickup *= 1.6; });
-statCard('pickup3', '磁力吸取 III', '🧲', 'r3', '拾取范围 +80%（可叠加 I/II）', (s) => { s.pickup *= 1.8; });
-statCard('xp1', '学习芯片 I', '🧠', 'r2', '经验获取 +15%', (s) => { s.xpGain *= 1.15; });
-statCard('xp2', '学习芯片 II', '🧠', 'r3', '经验获取 +30%（可叠加 I）', (s) => { s.xpGain *= 1.15; });
-statCard('xp3', '学习芯片 III', '🧠', 'r4', '经验获取 +50%（可叠加 I/II）', (s) => { s.xpGain *= 1.2; });
-statCard('luck1', '幸运硬币 I', '🍀', 'r2', '稀有掉落几率 +1', (s) => { s.luck += 1; });
-statCard('luck2', '幸运硬币 II', '🍀', 'r3', '稀有掉落几率 +2（可叠加 I）', (s) => { s.luck += 1; });
-statCard('luck3', '幸运硬币 III', '🍀', 'r4', '稀有掉落几率 +3（可叠加 I/II）', (s) => { s.luck += 1; });
-statCard('reroll1', '数据重抽 I', '🎲', 'r2', '每局额外重抽 +1', (s) => { s.rerolls += 1; });
-statCard('reroll2', '数据重抽 II', '🎲', 'r3', '每局额外重抽 +2（可叠加 I）', (s) => { s.rerolls += 1; });
-statCard('refine', '碎片精炼', '💎', 'r3', '碎片价值 +25%', (s) => { s.xpGain *= 1.25; });
+statCard('spd1', '涡轮引擎 I', '🏎️', 'r1', '移动速度 +3%（可叠加 3 层）', (s) => { s.speed *= 1.03; });
+statCard('spd2', '涡轮引擎 II', '🏎️', 'r2', '移动速度 +4%（可叠加 3 层）', (s) => { s.speed *= 1.04; });
+statCard('spd3', '涡轮引擎 III', '🏎️', 'r3', '移动速度 +5%（可叠加 3 层）', (s) => { s.speed *= 1.05; });
+statCard('accel1', '履带强化 I', '🔩', 'r2', '加速 +8%，转向 +6%（可叠加 3 层）', (s) => { s.accel *= 1.08; s.turnRate *= 1.06; });
+statCard('accel2', '履带强化 II', '🔩', 'r3', '加速 +8%，转向 +6%（可叠加 3 层）', (s) => { s.accel *= 1.08; s.turnRate *= 1.06; });
+statCard('pickup1', '磁力吸取 I', '🧲', 'r1', '拾取范围 +10%（可叠加 3 层）', (s) => { s.pickup *= 1.10; });
+statCard('pickup2', '磁力吸取 II', '🧲', 'r2', '拾取范围 +12%（可叠加 3 层）', (s) => { s.pickup *= 1.12; });
+statCard('pickup3', '磁力吸取 III', '🧲', 'r3', '拾取范围 +15%（可叠加 3 层）', (s) => { s.pickup *= 1.15; });
+statCard('xp1', '学习芯片 I', '🧠', 'r2', '经验获取 +5%（可叠加 3 层）', (s) => { s.xpGain *= 1.05; });
+statCard('xp2', '学习芯片 II', '🧠', 'r3', '经验获取 +6%（可叠加 3 层）', (s) => { s.xpGain *= 1.06; });
+statCard('xp3', '学习芯片 III', '🧠', 'r4', '经验获取 +8%（可叠加 3 层）', (s) => { s.xpGain *= 1.08; });
+statCard('luck1', '幸运硬币 I', '🍀', 'r2', '稀有卡出现概率 +1（可叠加 3 层）', (s) => { s.luck += 1; });
+statCard('luck2', '幸运硬币 II', '🍀', 'r3', '稀有卡出现概率 +1（可叠加 3 层）', (s) => { s.luck += 1; });
+statCard('luck3', '幸运硬币 III', '🍀', 'r4', '稀有卡出现概率 +1（可叠加 3 层）', (s) => { s.luck += 1; });
+statCard('reroll1', '数据重抽 I', '🎲', 'r2', '每局额外重抽 +1（可叠加）', (s) => { s.rerolls += 1; });
+statCard('reroll2', '数据重抽 II', '🎲', 'r3', '每局额外重抽 +1（可叠加）', (s) => { s.rerolls += 1; });
+statCard('refine', '碎片精炼', '💎', 'r3', '碎片价值 +8%（可叠加 3 层）', (s) => { s.xpGain *= 1.08; });
 
-// ---------- E. 传说/特殊 13 张 (可叠加 3 层, 满级自动升华) ----------
+// ---------- E. 传说/特殊 14 张 (可叠加 3 层, 满级自动升华) ----------
 card({
   id: 'burn', kind: 'special', name: '燃烧弹头', icon: '🔥', rarity: 'r3',
-  desc: '所有伤害附带燃烧：6/秒，持续 3 秒（可叠加）',
-  apply: (s) => { s.burnOnHit = (s.burnOnHit || 0) + 6; },
+  desc: '所有伤害附带燃烧：3/秒，持续 3 秒（可叠加）',
+  apply: (s) => { s.burnOnHit = (s.burnOnHit || 0) + 3; },
 });
 card({
   id: 'freeze', kind: 'special', name: '冷冻弹头', icon: '❄️', rarity: 'r3',
-  desc: '所有伤害附带减速 25%，持续 1.2 秒（可叠加）',
-  apply: (s) => { s.slowOnHit = Math.min(0.6, (s.slowOnHit || 0) + 0.25); },
+  desc: '所有伤害附带减速 8%，持续 1.2 秒（可叠加）',
+  apply: (s) => { s.slowOnHit = Math.min(0.3, (s.slowOnHit || 0) + 0.08); },
 });
 card({
   id: 'chain', kind: 'special', name: '电磁弹头', icon: '🌩️', rarity: 'r3',
-  desc: '主炮命中时触发 2 次连锁闪电（可叠加）',
-  apply: (s) => { s.chainOnHit = (s.chainOnHit || 0) + 2; },
+  desc: '主炮命中时触发 1 次连锁闪电（可叠加）',
+  apply: (s) => { s.chainOnHit = (s.chainOnHit || 0) + 1; },
 });
 card({
   id: 'execute', kind: 'special', name: '处决协议', icon: '🗡️', rarity: 'r4',
-  desc: '生命低于 18% 的非 Boss 敌人直接处决（可叠加提高阈值）',
-  apply: (s) => { s.execute = true; s.executePct = Math.min(0.32, (s.executePct || 0.08) + 0.10); },
+  desc: '生命低于 8% 的非 Boss 敌人直接处决（可叠加提高阈值）',
+  apply: (s) => { s.execute = true; s.executePct = Math.min(0.16, (s.executePct || 0.04) + 0.04); },
 });
 card({
   id: 'killboom', kind: 'special', name: '连锁引爆', icon: '💥', rarity: 'r4',
-  desc: '击杀产生半径 2.5 的爆炸（可叠加扩大）',
-  apply: (s) => { s.killExplode = true; s.killExplodeR = (s.killExplodeR || 1.9) + 0.6; },
+  desc: '击杀产生半径 1.3 的爆炸（可叠加扩大）',
+  apply: (s) => { s.killExplode = true; s.killExplodeR = Math.min(3.6, (s.killExplodeR || 0.9) + 0.4); },
 });
 card({
   id: 'vampdrive', kind: 'special', name: '吸血鬼引擎', icon: '🦇', rarity: 'r4',
-  desc: '击杀回复 2 生命，速度 +5%（可叠加）',
-  apply: (s) => { s.lifesteal += 2; s.speed *= 1.05; },
+  desc: '击杀回复 0.6 生命，速度 +2%（可叠加）',
+  apply: (s) => { s.lifesteal += 0.6; s.speed *= 1.02; },
 });
 card({
   id: 'deathnova', kind: 'special', name: '死亡新星', icon: '☄️', rarity: 'r4',
-  desc: '受伤时释放新星（冷却 6 秒，可叠加缩短）',
-  apply: (s) => { s.deathNova = true; s.deathNovaCd = Math.max(3, (s.deathNovaCd || 9) - 3); },
+  desc: '受伤时释放新星（冷却 14 秒，可叠加缩短）',
+  apply: (s) => { s.deathNova = true; s.deathNovaCd = Math.max(8, (s.deathNovaCd || 16) - 2); },
 });
 card({
   id: 'blackhole', kind: 'special', name: '黑洞发生器', icon: '🕳️', rarity: 'r4',
-  desc: '每 12 秒在敌群中生成黑洞：牵引 + 持续伤害（可叠加缩短）',
-  apply: (s) => { s.blackhole = true; s.blackholeCd = Math.max(6, (s.blackholeCd || 16) - 4); },
+  desc: '每 20 秒在敌群中生成黑洞：牵引 + 持续伤害（可叠加缩短）',
+  apply: (s) => { s.blackhole = true; s.blackholeCd = Math.max(10, (s.blackholeCd || 24) - 4); },
 });
 card({
   id: 'timewarp', kind: 'special', name: '时间缓流', icon: '⏳', rarity: 'r3',
-  desc: '敌人移动与攻击速度 -12%（可叠加）',
-  apply: (s) => { s.timeWarp = true; s.timeWarpF = Math.max(0.6, (s.timeWarpF || 1) - 0.12); },
+  desc: '敌人移动与攻击速度 -6%（可叠加）',
+  apply: (s) => { s.timeWarp = true; s.timeWarpF = Math.max(0.7, (s.timeWarpF || 1) - 0.06); },
 });
 card({
   id: 'goldarmor', kind: 'special', name: '黄金装甲', icon: '🏅', rarity: 'r4',
-  desc: '碎片价值 +40%，护甲 +10%（可叠加）',
-  apply: (s) => { s.xpGain *= 1.4; s.armor = Math.min(0.75, s.armor + 0.10); },
+  desc: '碎片价值 +10%，护甲 +2%（可叠加）',
+  apply: (s) => { s.xpGain *= 1.10; s.armor += 0.02; },
 });
 card({
   id: 'reflect', kind: 'special', name: '弹幕反射', icon: '🔁', rarity: 'r4',
-  desc: '主炮爆炸清除范围内敌弹，25% 敌弹被反弹（可叠加提高反弹率）',
-  apply: (s) => { s.reflect = true; s.reflectChance = Math.min(0.6, (s.reflectChance || 0.1) + 0.15); },
+  desc: '主炮爆炸清除范围内敌弹，12% 敌弹被反弹（可叠加提高）',
+  apply: (s) => { s.reflect = true; s.reflectChance = Math.min(0.4, (s.reflectChance || 0) + 0.12); },
 });
 card({
   id: 'frenzy', kind: 'special', name: '狂暴协议', icon: '😤', rarity: 'r4',
-  desc: '生命低于 40% 时射速 +50%（可叠加提高）',
-  apply: (s) => { s.frenzy = true; s.frenzyBonus = (s.frenzyBonus || 0.25) + 0.25; },
+  desc: '生命低于 40% 时射速 +12%（可叠加提高）',
+  apply: (s) => { s.frenzy = true; s.frenzyBonus = (s.frenzyBonus || 0) + 0.12; },
 });
 card({
   id: 'shieldnova', kind: 'special', name: '超载护盾', icon: '🔮', rarity: 'r3',
   desc: '护盾破碎时释放冲击新星（可叠加扩大）',
-  apply: (s) => { s.shieldNova = true; s.shieldNovaR = (s.shieldNovaR || 0.6) + 0.6; },
+  apply: (s) => { s.shieldNova = true; s.shieldNovaR = Math.min(2.8, (s.shieldNovaR || 0.5) + 0.3); },
+});
+// 分裂: 主炮/导弹/无人机弹丸命中后分裂出破片 (只对弹道类武器生效)
+card({
+  id: 'split', kind: 'special', name: '分裂弹头', icon: '✳️', rarity: 'r3',
+  desc: '主炮/导弹/无人机弹丸命中后分裂出 1 枚破片（35% 伤害，可叠加）',
+  apply: (s) => { s.splitShards += 1; },
 });
 
 // ---------------- 卡牌分组 / 满级 / 升华 ----------------
@@ -236,7 +272,8 @@ for (const def of UPGRADE_DEFS) {
     def.ascendable = def.level === 5; // 武器升到 5 级卡时触发整系升华
   } else if (def.kind === 'stat') {
     def.family = def.id.replace(/[0-9]+$/, ''); // dmg1/dmg2/dmg3 → 同一系 dmg
-    def.maxLv = def.id === 'revive' ? 1 : 3;
+    def.maxLv = (def.id === 'revive' || def.id === 'multi1' || def.id === 'multi2') ? 1
+      : /^pierce/.test(def.id) ? 2 : 3;
     def.ascendable = !ASC_EXCLUDE.has(def.id);
   } else {
     def.family = def.id;
@@ -249,54 +286,57 @@ for (const def of UPGRADE_DEFS) {
 // 升华后基础卡被融合回收, 升华卡自身可继续升到 maxLv 级; 基准效果 = 该系全部基础卡满级
 const ASC_META = {
   // ----- 属性系 -----
-  dmg: ['高能装药', '🧨', '升华：全武器伤害每级 +14%', (s) => { s.damage *= 1.14; }],
-  rate: ['自动装弹机', '⚙️', '升华：全武器射速每级 +8%', (s) => { s.fireRate *= 1.08; }],
-  cd: ['超频核心', '🔋', '升华：武器冷却每级 -6%', (s) => { s.cooldown *= 0.94; }],
-  crit: ['精密瞄具', '🎯', '升华：暴击率每级 +5%', (s) => { s.crit += 0.05; }],
-  critm: ['致命打击', '💢', '升华：暴击伤害每级 +30%', (s) => { s.critMult += 0.30; }],
-  area: ['扩爆装药', '🎆', '升华：爆炸范围每级 +10%，弹体更大、带拖尾', (s) => { s.area *= 1.10; }],
-  pspd: ['涡轮增压', '💨', '升华：弹速每级 +8%', (s) => { s.projSpeed *= 1.08; }],
-  pierce: ['穿甲弹芯', '➡️', '升华：弹药穿透每级 +1', (s) => { s.pierce += 1; }],
-  multi: ['多重装填', '🔲', '升华：主炮每级额外 +1 发弹药', (s) => { s.multishot += 1; }, 3],
-  hp: ['复合装甲', '🛡️', '升华：最大生命每级 +50', (s) => { s.maxHp += 50; }],
-  armor: ['反应装甲', '🟥', '升华：受到伤害每级 -3%', (s) => { s.armor = Math.min(0.8, s.armor + 0.03); }],
-  regen: ['纳米修复', '🩹', '升华：生命回复每级 +2.5/s', (s) => { s.regen += 2.5; }],
-  shield: ['能量护盾', '🔵', '升华：护盾上限 +35、回复 +4/s 每级', (s) => { s.shieldMax += 35; s.shieldRegen += 4; }],
-  lifes: ['嗜血回路', '🩸', '升华：击杀回复每级 +2.5 生命', (s) => { s.lifesteal += 2.5; }],
-  thorn: ['荆棘装甲', '🌵', '升华：接触反伤每级 +12%', (s) => { s.thorns += 0.12; }],
-  spd: ['涡轮引擎', '🏎️', '升华：移动速度每级 +5%', (s) => { s.speed *= 1.05; }],
-  accel: ['履带强化', '🔩', '升华：加速 +15%、转向 +12% 每级', (s) => { s.accel *= 1.15; s.turnRate *= 1.12; }],
-  pickup: ['磁力吸取', '🧲', '升华：拾取范围每级 +18%', (s) => { s.pickup *= 1.18; }],
-  xp: ['学习芯片', '🧠', '升华：经验获取每级 +15%', (s) => { s.xpGain *= 1.15; }],
-  refine: ['碎片精炼', '💎', '升华：碎片价值每级 +20%', (s) => { s.xpGain *= 1.20; }],
+  dmg: ['高能装药', '🧨', '升华：全武器伤害每级 +4%', (s) => { s.damage += 0.04; }],
+  rate: ['自动装弹机', '⚙️', '升华：全武器射速每级 +3%', (s) => { s.fireRate += 0.03; }],
+  cd: ['超频核心', '🔋', '升华：武器冷却每级 -2%', (s) => { s.cooldown -= 0.02; }],
+  crit: ['精密瞄具', '🎯', '升华：暴击率每级 +1.5%', (s) => { s.crit += 0.015; }],
+  critm: ['致命打击', '💢', '升华：暴击伤害每级 +8%', (s) => { s.critMult += 0.08; }],
+  area: ['扩爆装药', '🎆', '升华：爆炸范围每级 +3%，弹体更大、带拖尾', (s) => { s.area += 0.03; }],
+  pspd: ['涡轮增压', '💨', '升华：弹速每级 +3%', (s) => { s.projSpeed += 0.03; }],
+  pierce: ['穿甲弹芯', '➡️', '升华：弹药穿透每级 +1', (s) => { s.pierce += 1; }, 3],
+  multi: ['多重装填', '🔲', '升华：主炮每级额外 +1 发弹药', (s) => { s.multishot += 1; }, 2],
+  flat: ['高密度弹芯', '🔩', '升华：固定伤害每级 +0.4（按武器折算）', (s) => { s.flatDmg += 0.4; }],
+  size: ['重型弹体', '⚪', '升华：弹丸体积与命中范围每级 +3%', (s) => { s.projSize += 0.03; }],
+  hp: ['复合装甲', '🛡️', '升华：最大生命每级 +30', (s) => { s.maxHp += 30; }],
+  armor: ['反应装甲', '🟥', '升华：受到伤害每级 -1.5%', (s) => { s.armor += 0.015; }],
+  regen: ['纳米修复', '🩹', '升华：生命回复每级 +0.4/秒', (s) => { s.regen += 0.4; }],
+  shield: ['能量护盾', '🔵', '升华：护盾上限 +15、回复 +0.8/秒 每级', (s) => { s.shieldMax += 15; s.shieldRegen += 0.8; }],
+  lifes: ['嗜血回路', '🩸', '升华：击杀回复每级 +0.1 生命', (s) => { s.lifesteal += 0.1; }],
+  thorn: ['荆棘装甲', '🌵', '升华：接触反伤每级 +3%', (s) => { s.thorns += 0.03; }],
+  spd: ['涡轮引擎', '🏎️', '升华：移动速度每级 +2%', (s) => { s.speed *= 1.02; }],
+  accel: ['履带强化', '🔩', '升华：加速 +5%、转向 +4% 每级', (s) => { s.accel *= 1.05; s.turnRate *= 1.04; }],
+  pickup: ['磁力吸取', '🧲', '升华：拾取范围每级 +5%', (s) => { s.pickup *= 1.05; }],
+  xp: ['学习芯片', '🧠', '升华：经验获取每级 +4%', (s) => { s.xpGain *= 1.04; }],
+  refine: ['碎片精炼', '💎', '升华：碎片价值每级 +6%', (s) => { s.xpGain *= 1.06; }],
   luck: ['幸运硬币', '🍀', '升华：幸运每级 +1，高阶卡概率提升', (s) => { s.luck += 1; }],
   reroll: ['数据重抽', '🎲', '升华：每局重抽次数每级 +1', (s) => { s.rerolls += 1; }, 3],
   // ----- 武器系 (基准为武器 Lv5, 升华后武器等级继续提供额外强化) -----
-  w_cannon: ['主炮', '💥', '升华：主炮伤害每级 +22%、爆炸范围 +10%，弹体更大更炽热', (s) => { s.wepAsc.cannon += 1; }, 5, 'weapon'],
-  w_mg: ['机枪', '🔫', '升华：机枪伤害每级 +15%、射速 +15%，2 级起穿透 +1', (s) => { s.wepAsc.mg += 1; }, 5, 'weapon'],
-  w_missile: ['导弹', '🚀', '升华：导弹伤害每级 +20%，每 2 级 +1 枚，转向更快', (s) => { s.wepAsc.missile += 1; }, 5, 'weapon'],
-  w_laser: ['激光', '🔆', '升华：激光伤害每级 +15%、宽度 +12%、持续 +0.04s', (s) => { s.wepAsc.laser += 1; }, 5, 'weapon'],
-  w_chain: ['闪电链', '⚡', '升华：跳跃目标每级 +1、伤害 +18%', (s) => { s.wepAsc.chain += 1; }, 5, 'weapon'],
-  w_drone: ['无人机', '🤖', '升华：无人机伤害 +18%、射速 +12% 每级，每 2 级 +1 架', (s) => { s.wepAsc.drone += 1; }, 5, 'weapon'],
-  w_mine: ['地雷', '💣', '升华：地雷伤害 +20%、范围 +8%、布雷加速 10% 每级', (s) => { s.wepAsc.mine += 1; }, 5, 'weapon'],
-  w_flamer: ['喷火器', '🔥', '升华：喷火伤害 +18%、射程 +8% 每级', (s) => { s.wepAsc.flamer += 1; }, 5, 'weapon'],
-  w_tesla: ['特斯拉', '🌀', '升华：特斯拉伤害 +18%、范围 +8%、频率 +12% 每级', (s) => { s.wepAsc.tesla += 1; }, 5, 'weapon'],
-  w_mortar: ['迫击炮', '🎯', '升华：迫击炮伤害 +20%，每 2 级 +1 发，范围 +8%', (s) => { s.wepAsc.mortar += 1; }, 5, 'weapon'],
-  w_nova: ['新星', '💫', '升华：新星伤害 +18%、半径 +8%、冷却 -5% 每级', (s) => { s.wepAsc.nova += 1; }, 5, 'weapon'],
+  w_cannon: ['主炮', '💥', '升华：主炮伤害每级 +10%、爆炸范围 +8%', (s) => { s.wepAsc.cannon += 1; }, 5, 'weapon'],
+  w_mg: ['机枪', '🔫', '升华：机枪伤害每级 +8%、射速 +8%，2 级起穿透 +1', (s) => { s.wepAsc.mg += 1; }, 5, 'weapon'],
+  w_missile: ['导弹', '🚀', '升华：导弹伤害每级 +8%，每 2 级 +1 枚', (s) => { s.wepAsc.missile += 1; }, 5, 'weapon'],
+  w_laser: ['激光', '🔆', '升华：激光伤害每级 +10%、宽度 +5%、冷却 -4%、持续 +0.03s', (s) => { s.wepAsc.laser += 1; }, 5, 'weapon'],
+  w_chain: ['闪电链', '⚡', '升华：跳跃目标每级 +1（上限 7）、伤害 +10%', (s) => { s.wepAsc.chain += 1; }, 5, 'weapon'],
+  w_drone: ['无人机', '🤖', '升华：无人机伤害 +8%、射速 +8% 每级，每 2 级 +1 架', (s) => { s.wepAsc.drone += 1; }, 5, 'weapon'],
+  w_mine: ['地雷', '💣', '升华：地雷伤害 +10%、范围 +5%、布雷速度 +6% 每级', (s) => { s.wepAsc.mine += 1; }, 5, 'weapon'],
+  w_flamer: ['喷火器', '🔥', '升华：喷火伤害 +10%、射程 +6%、燃烧 +8% 每级', (s) => { s.wepAsc.flamer += 1; }, 5, 'weapon'],
+  w_tesla: ['特斯拉', '🌀', '升华：特斯拉伤害 +10%、范围 +5%、频率 +8% 每级', (s) => { s.wepAsc.tesla += 1; }, 5, 'weapon'],
+  w_mortar: ['迫击炮', '🎯', '升华：迫击炮伤害 +10%，每 2 级 +1 发，范围 +5%', (s) => { s.wepAsc.mortar += 1; }, 5, 'weapon'],
+  w_nova: ['新星', '💫', '升华：新星伤害 +10%、半径 +5%、冷却 -3% 每级', (s) => { s.wepAsc.nova += 1; }, 5, 'weapon'],
   // ----- 特殊模块 -----
-  burn: ['燃烧弹头', '🔥', '升华：燃烧每级 +12/秒，炮弹化为烈焰', (s) => { s.burnOnHit += 12; }],
-  freeze: ['冷冻弹头', '❄️', '升华：减速每级 +8%，炮弹化为寒冰', (s) => { s.slowOnHit = Math.min(0.85, (s.slowOnHit || 0) + 0.08); }],
-  chain: ['电磁弹头', '🌩️', '升华：连锁闪电跳跃每级 +3，炮弹缠绕电弧', (s) => { s.chainOnHit += 3; }],
-  execute: ['处决协议', '🗡️', '升华：处决阈值每级 +4%', (s) => { s.executePct = Math.min(0.4, s.executePct + 0.04); }],
-  killboom: ['连锁引爆', '💥', '升华：击杀爆炸半径每级 +1.2', (s) => { s.killExplodeR += 1.2; }],
-  vampdrive: ['吸血鬼引擎', '🦇', '升华：击杀回复 +3 生命、速度 +4% 每级', (s) => { s.lifesteal += 3; s.speed *= 1.04; }],
-  deathnova: ['死亡新星', '☄️', '升华：死亡新星冷却每级 -1 秒', (s) => { s.deathNovaCd = Math.max(1.5, s.deathNovaCd - 1); }],
-  blackhole: ['黑洞发生器', '🕳️', '升华：黑洞冷却每级 -1.5 秒', (s) => { s.blackholeCd = Math.max(3, s.blackholeCd - 1.5); }],
-  timewarp: ['时间缓流', '⏳', '升华：时间减速每级再 -5%', (s) => { s.timeWarpF = Math.max(0.4, s.timeWarpF - 0.05); }],
-  goldarmor: ['黄金装甲', '🏅', '升华：碎片价值 +25%、护甲 +3% 每级', (s) => { s.xpGain *= 1.25; s.armor = Math.min(0.8, s.armor + 0.03); }],
-  reflect: ['弹幕反射', '🔁', '升华：反弹率每级 +8%', (s) => { s.reflectChance = Math.min(0.8, s.reflectChance + 0.08); }],
-  frenzy: ['狂暴协议', '😤', '升华：低血量射速加成每级再 +35%', (s) => { s.frenzyBonus += 0.35; }],
-  shieldnova: ['超载护盾', '🔮', '升华：护盾破碎新星范围每级 +0.8', (s) => { s.shieldNovaR += 0.8; }],
+  burn: ['燃烧弹头', '🔥', '升华：燃烧每级 +5/秒，炮弹化为烈焰', (s) => { s.burnOnHit += 5; }],
+  freeze: ['冷冻弹头', '❄️', '升华：减速每级 +3%，炮弹化为寒冰', (s) => { s.slowOnHit = Math.min(0.45, (s.slowOnHit || 0) + 0.03); }],
+  chain: ['电磁弹头', '🌩️', '升华：连锁闪电跳跃每级 +1，炮弹缠绕电弧', (s) => { s.chainOnHit += 1; }],
+  execute: ['处决协议', '🗡️', '升华：处决阈值每级 +2%', (s) => { s.executePct = Math.min(0.28, s.executePct + 0.02); }],
+  killboom: ['连锁引爆', '💥', '升华：击杀爆炸半径每级 +0.5', (s) => { s.killExplodeR = Math.min(5.5, s.killExplodeR + 0.5); }],
+  vampdrive: ['吸血鬼引擎', '🦇', '升华：击杀回复 +0.5 生命、速度 +1% 每级', (s) => { s.lifesteal += 0.5; s.speed *= 1.01; }],
+  deathnova: ['死亡新星', '☄️', '升华：死亡新星冷却每级 -1 秒', (s) => { s.deathNovaCd = Math.max(3, s.deathNovaCd - 1); }],
+  blackhole: ['黑洞发生器', '🕳️', '升华：黑洞冷却每级 -1.5 秒', (s) => { s.blackholeCd = Math.max(4, s.blackholeCd - 1.5); }],
+  timewarp: ['时间缓流', '⏳', '升华：时间减速每级再 -3%', (s) => { s.timeWarpF = Math.max(0.55, s.timeWarpF - 0.03); }],
+  goldarmor: ['黄金装甲', '🏅', '升华：碎片价值 +8%、护甲 +2% 每级', (s) => { s.xpGain *= 1.08; s.armor += 0.02; }],
+  reflect: ['弹幕反射', '🔁', '升华：反弹率每级 +4%', (s) => { s.reflectChance = Math.min(0.6, s.reflectChance + 0.04); }],
+  frenzy: ['狂暴协议', '😤', '升华：低血量射速加成每级再 +12%', (s) => { s.frenzyBonus += 0.12; }],
+  shieldnova: ['超载护盾', '🔮', '升华：护盾破碎新星范围每级 +0.4', (s) => { s.shieldNovaR = Math.min(4, s.shieldNovaR + 0.4); }],
+  split: ['分裂弹头', '✳️', '升华：分裂破片每级 +1（上限 5）', (s) => { s.splitShards += 1; }, 2],
 };
 
 export const ASCEND_DEFS = [];
@@ -328,7 +368,8 @@ export function recomputeStats(owned) {
         const bdef = UPGRADE_MAP.get(bid);
         if (!bdef) continue;
         if (bdef.kind === 'weapon') {
-          s.wep[bdef.weapon] = Math.max(s.wep[bdef.weapon], bdef.level);
+          // 武器牌最高有效等级为 5 (6 级牌仅为历史占位, 防止升华基准把武器抬到 6 级)
+          s.wep[bdef.weapon] = Math.max(s.wep[bdef.weapon], Math.min(5, bdef.level));
         } else {
           const lv = bdef.maxLv || 1;
           for (let i = 0; i < lv; i++) bdef.apply(s);
@@ -339,20 +380,29 @@ export function recomputeStats(owned) {
     }
     for (let i = 0; i < count; i++) {
       if (def.kind === 'weapon') {
-        s.wep[def.weapon] = Math.max(s.wep[def.weapon], def.level);
+        s.wep[def.weapon] = Math.max(s.wep[def.weapon], Math.min(5, def.level));
       } else {
         def.apply(s);
       }
     }
   }
-  // 钳制
+  // 钳制: 给所有可叠加属性设置硬上限, 防止乘算/堆叠失控
   s.maxHp = Math.round(s.maxHp);
-  s.armor = Math.min(0.75, s.armor);
-  s.crit = Math.min(1, s.crit);
-  s.pickup = Math.min(25, s.pickup);
-  s.cooldown = Math.max(0.4, s.cooldown);
-  s.speed = Math.min(12, s.speed);
+  s.damage = Math.min(2.6, Math.max(1, s.damage));
+  s.fireRate = Math.min(2.2, Math.max(1, s.fireRate));
+  s.cooldown = Math.max(0.55, s.cooldown);
+  s.area = Math.min(2.0, Math.max(0.7, s.area));
+  s.projSpeed = Math.min(1.8, Math.max(0.8, s.projSpeed));
+  s.projSize = Math.min(1.9, Math.max(0.8, s.projSize));
+  s.armor = Math.min(0.6, s.armor);
+  s.crit = Math.min(0.6, s.crit);
+  s.critMult = Math.min(3.5, s.critMult);
+  s.pickup = Math.min(18, s.pickup);
+  s.speed = Math.min(11, s.speed);
+  s.xpGain = Math.min(2.2, s.xpGain);
   s.revive = Math.min(1, s.revive);
+  s.flatDmg = Math.max(0, Math.min(12, s.flatDmg));
+  s.splitShards = Math.max(0, Math.min(5, Math.round(s.splitShards || 0)));
   for (const w in s.wepAsc) s.wepAsc[w] = Math.min(5, s.wepAsc[w] || 0);
   return s;
 }

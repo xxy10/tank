@@ -9,6 +9,14 @@ const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _aim = { x: 0, z: 0 };
 
+// 固定伤害系数: 每 1 点 flatDmg 对每种武器按攻速/强度折算, 保持不同武器收益接近
+const FLAT_K = {
+  cannon: 2.0, mg: 0.35, missile: 1.0, laser: 0.4, chain: 1.2, drone: 0.35,
+  mine: 2.0, flamer: 0.25, tesla: 0.5, mortar: 2.0, nova: 1.2,
+};
+const flatOf = (s, w) => (s.flatDmg || 0) * (FLAT_K[w] || 1);
+const sizeAoe = (s) => 1 + (((s.projSize || 1) - 1) * 0.3);
+
 /** 一阶提前量: 按目标当前移动速度与弹速求拦截点 (迭代 2 次, 最长预判 0.6s) */
 function predictPos(fromX, fromZ, target, speed) {
   const tvx = target.vx || 0, tvz = target.vz || 0;
@@ -54,7 +62,7 @@ function buildPaint(s) {
     c = mixHex(c, 0xffd75e, Math.min(0.35, ascLv * 0.09)); // 升华金辉
     return c;
   };
-  const sizeMul = 1 + 0.28 * areaT + 0.22 * dmgT + 0.05 * ascAll;
+  const sizeMul = 1 + 0.22 * areaT + 0.14 * dmgT + 0.05 * ascAll + (((s.projSize || 1) - 1) * 0.75);
   const trailLv = Math.min(3, Math.floor(dmgT * 1.5 + areaT * 1.2 + ascAll * 0.55 + speedT * 0.7 + (elems.length ? 0.6 : 0)));
   const trailColor = elems.length ? mixHex(elems[0], 0xfff0c8, 0.25) : paintColor(0xffb060, ascAll);
   const col = (base, key) => paintColor(base, asc[key] || 0);
@@ -112,10 +120,10 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const target = targetIn(34);
     if (!target) return;
     const shots = 1 + s.multishot + (L >= 4 ? 1 : 0);
-    const baseDmg = 26 * (1 + 0.35 * (L - 1)) * (1 + 0.22 * A) * s.damage;
+    const baseDmg = 22 * (1 + 0.16 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'cannon');
     const sizeMul = paint.sizeMul;
     const bulletR = 0.35 * (1 + 0.35 * (sizeMul - 1));
-    const aoe = 2.2 * s.area * (1 + 0.1 * A);
+    const aoe = 2.2 * s.area * (1 + 0.08 * A) * (L >= 5 ? 1.3 : 1) * sizeAoe(s);
     const barrel = tank.getMuzzleWorld(_v);
     const speed = 34 * s.projSpeed;
     // 预判拦截点 (边移动边攻击时也瞄得准)
@@ -140,6 +148,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         color: paint.cannon, size: 0.34 * sizeMul,
         aoe, trailLv: paint.trailLv, trailColor: paint.trailColor,
         crit: Math.random() < s.crit,
+        split: s.splitShards || 0,
         sparkColor: paint.cannon,
       });
     }
@@ -173,7 +182,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const sx0 = pos.x + ux * startD, sz0 = pos.z + uz * startD;
     const perpX = -uz, perpZ = ux; // 双枪管横向错开
     const shots = 1 + (L >= 4 ? 1 : 0);
-    const baseDmg = 5 * (1 + 0.25 * (L - 1)) * (1 + 0.15 * A) * s.damage;
+    const baseDmg = (4.0 * (1 + 0.12 * (L - 1)) * (1 + 0.08 * A) * s.damage + flatOf(s, 'mg')) * (shots > 1 ? 0.62 : 1);
     for (let i = 0; i < shots; i++) {
       const spread = rand(0.06, -0.06) + (L >= 4 ? 0.02 : 0);
       const a = aim + spread;
@@ -197,8 +206,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.missile;
     const A = (s.wepAsc && s.wepAsc.missile) || 0;
     const pos = tank.root.position;
-    const n = 1 + L + Math.floor(A / 2);
-    const baseDmg = 22 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * s.damage;
+    const n = Math.min(7, L + Math.floor(A / 2));
+    const baseDmg = 18 * (1 + 0.14 * (L - 1)) * (1 + 0.08 * A) * s.damage + flatOf(s, 'missile');
     const bay = tank.missileBay ? tank.missileBay.getWorldPosition(_v) : pos;
     const targets = enemies.nearest(n, pos);
     for (let i = 0; i < n; i++) {
@@ -210,10 +219,11 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         vx: Math.cos(a) * speed * 0.4, vz: Math.sin(a) * speed * 0.4,
         dmg: baseDmg, radius: 0.3 * (1 + 0.3 * (paint.sizeMul - 1)), kind: 'missile',
         color: paint.missile, size: 0.3 * paint.sizeMul,
-        aoe: 2.2 * s.area * (1 + 0.05 * A),
+        aoe: 2.0 * s.area * (1 + 0.05 * A) * sizeAoe(s),
         trailLv: Math.max(1, paint.trailLv), trailColor: paint.trailColor,
-        target: t, turnRate: 3 + 0.5 * L + 0.3 * A, accel: 26,
+        target: t, turnRate: 3 + 0.35 * L + 0.25 * A, accel: 24,
         crit: Math.random() < s.crit,
+        split: s.splitShards || 0,
         sparkColor: paint.missile,
       });
     }
@@ -237,7 +247,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
         const beamLen = Math.min(22, len + 1.2);
         const to = _v2.set(pos.x + (dx / len) * beamLen, 0.95, pos.z + (dz / len) * beamLen);
         // 细激光: 初始半宽约 0.15m, 随武器等级/范围/升华缓慢变粗, 上限 0.55m (原初始值即最终粗细)
-        const width = Math.min(0.55, 0.15 * (1 + 0.14 * (L - 1)) * (1 + 0.06 * A) * Math.min(1.18, s.area) * (0.94 + 0.07 * paint.sizeMul));
+        const width = Math.min(0.55, 0.15 * (1 + 0.12 * (L - 1)) * (1 + 0.05 * A) * Math.min(1.18, s.area) * (0.94 + 0.07 * paint.sizeMul));
         const color = paint.laser;
         fx.beam(state.laserSlot, from, to, width, color, 1);
         // 持续伤害: 沿整条光束线段判定 (中点大范围查询 + 线段距离)
@@ -249,7 +259,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
           const seg = pointSegDist2(e.pos.x, e.pos.z, pos.x, pos.z, to.x, to.z);
           const rr = width + e.radius;
           if (seg.d2 < rr * rr) {
-            enemies.damage(e, 7 * (1 + 0.3 * (L - 1)) * (1 + 0.15 * A) * s.damage * dt / 0.07, { dirX: nx, dirZ: nz });
+            enemies.damage(e, (5.0 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'laser')) * dt / 0.07, { dirX: nx, dirZ: nz });
             if (Math.random() < dt * 8) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, color, nx, nz);
           }
         }
@@ -269,19 +279,19 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.chain;
     const A = (s.wepAsc && s.wepAsc.chain) || 0;
     const pos = tank.root.position;
-    const n = 2 + L + A;
+    const n = Math.min(7, 1 + L + A);
     const targets = enemies.nearest(n, pos, (e) => {
       const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
       return dx * dx + dz * dz < 12 * 12;
     });
     if (!targets.length) return;
-    const baseDmg = 14 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * s.damage;
+    const baseDmg = 12 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'chain');
     let prev = tank.getMuzzleWorld(_v);
     for (let i = 0; i < targets.length; i++) {
       const e = targets[i];
       const from = prev;
       fx.lightning(from.x, from.y, from.z, e.pos.x, e.pos.y + e.radius * 0.9, e.pos.z, paint.chain, 0.16);
-      enemies.damage(e, baseDmg, { dirX: 1, dirZ: 0, stun: L >= 5 ? 0.4 : 0, burn: s.burnOnHit || 0, slow: s.slowOnHit || 0 });
+      enemies.damage(e, baseDmg, { dirX: 1, dirZ: 0, stun: L >= 5 ? 0.3 : 0, burn: s.burnOnHit || 0, slow: s.slowOnHit || 0 });
       prev = _v.set(e.pos.x, e.pos.y + e.radius * 0.9, e.pos.z);
       fx.burst(e.pos.x, e.pos.y + e.radius, e.pos.z, { count: 4, color: 0x9fd8ff, size: 0.24, life: 0.3, speedMin: 1, speedMax: 4 });
     }
@@ -292,12 +302,12 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   function updateDrones(G, dt) {
     const s = G.stats, L = s.wep.drone;
     const A = (s.wepAsc && s.wepAsc.drone) || 0;
-    const n = L + Math.floor(A / 2);
+    const n = Math.min(7, L + Math.floor(A / 2));
     const pos = tank.root.position;
     const orbitR = 2.7;
     const angular = 2.2 + 0.2 * L;
-    const baseDmg = 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * s.damage;
-    const dcd = 0.42 / fr / (1 + 0.12 * A);
+    const baseDmg = 4.5 * (1 + 0.14 * (L - 1)) * (1 + 0.08 * A) * s.damage + flatOf(s, 'drone');
+    const dcd = 0.55 / fr / (1 + 0.08 * A) * (L >= 5 ? 0.8 : 1);
     while (state.droneAngles.length < n) state.droneAngles.push((state.droneAngles.length / n) * TAU);
     state.droneAngles.length = n;
     for (let i = 0; i < n; i++) {
@@ -320,6 +330,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
             trailLv: Math.max(0, paint.trailLv - 1), trailColor: paint.trailColor,
             pierce: L >= 4 ? 1 : 0,
             crit: Math.random() < s.crit,
+            split: s.splitShards || 0,
           });
           fx.trail(dx, 1.1, dz, paint.drone, 0.16 * paint.sizeMul, 0.2);
           sfx.mg();
@@ -334,17 +345,17 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.mine;
     const A = (s.wepAsc && s.wepAsc.mine) || 0;
     state.mineN += dt;
-    const cap = 5 + Math.min(6, L * 1.3) + Math.floor(A / 2);
+    const cap = 4 + Math.min(4, Math.floor(L * 0.8)) + Math.floor(A / 3);
     let active = 0;
     for (const m of projectiles.mines) if (m.active && m.owner === 'player') active++;
-    if (state.mineN >= 1.6 / fr / (L >= 3 ? 1.4 : 1) / (1 + 0.1 * A) && active < cap) {
+    if (state.mineN >= 1.8 / fr / (L >= 3 ? 1.2 : 1) / (1 + 0.06 * A) && active < cap) {
       state.mineN = 0;
       const pos = tank.root.position;
       const back = tank.root.rotation.y;
       const bx = pos.x - Math.cos(back) * 1.9, bz = pos.z + Math.sin(back) * 1.9;
       const count = L >= 5 ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        projectiles.dropPlayerMine(bx + rand(0.5, -0.5) + (i ? 0.6 : -0.6), bz + rand(0.5, -0.5), 45 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * s.damage, 3.2 * (1 + 0.15 * (L - 1)) * (1 + 0.08 * A) * s.area);
+        projectiles.dropPlayerMine(bx + rand(0.5, -0.5) + (i ? 0.6 : -0.6), bz + rand(0.5, -0.5), 30 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'mine'), 3.0 * (1 + 0.10 * (L - 1)) * (1 + 0.05 * A) * s.area * sizeAoe(s));
       }
       fx.burst(bx, 0.3, bz, { count: 5, color: paint.cannon, size: 0.25, life: 0.3 });
     }
@@ -354,8 +365,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   function updateFlamer(G, dt) {
     const s = G.stats, L = s.wep.flamer;
     const A = (s.wepAsc && s.wepAsc.flamer) || 0;
-    const range = 5.5 * (1 + 0.15 * (L - 1)) * (1 + 0.08 * A);
-    const halfAngle = (24 + 3 * (L - 1) + A * 1.5) * Math.PI / 180;
+    const range = 5.5 * (1 + 0.12 * (L - 1)) * (1 + 0.06 * A);
+    const halfAngle = (22 + 2 * (L - 1) + A) * Math.PI / 180;
     const pos = tank.root.position;
     const target = targetIn(range);
     if (!target) { state.cd.flamer = 0.1; return; }
@@ -364,9 +375,9 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const len = Math.hypot(dx, dz) || 1;
     state.cd.flamer = (state.cd.flamer ?? 0) - dt;
     if (state.cd.flamer > 0) return;
-    state.cd.flamer = 0.07 / fr;
-    const baseDmg = 5 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * s.damage;
-    const burnDps = 4 * (1 + 0.5 * (L - 1)) * (1 + 0.15 * A) * s.damage;
+    state.cd.flamer = 0.08 / fr;
+    const baseDmg = 3.5 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'flamer');
+    const burnDps = 2.5 * (1 + 0.25 * (L - 1)) * (1 + 0.08 * A) * s.damage;
     // 火焰颜色随元素/强化变化: 冷冻→蓝焰, 电磁→紫焰, 高温/升华→炽白
     const blueFlame = L >= 5 || (s.slowOnHit && !s.burnOnHit);
     const violetFlame = !!s.chainOnHit && !blueFlame;
@@ -406,12 +417,12 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   function updateTesla(G, dt) {
     const s = G.stats, L = s.wep.tesla;
     const A = (s.wepAsc && s.wepAsc.tesla) || 0;
-    const range = 3.4 * (1 + 0.2 * (L - 1)) * (1 + 0.08 * A) * s.area;
+    const range = 3.4 * (1 + 0.15 * (L - 1)) * (1 + 0.05 * A) * s.area;
     const pos = tank.root.position;
-    state.cd.tesla = (state.cd.tesla ?? 0) - dt * fr * (L >= 3 ? 1.4 : 1) * (1 + 0.12 * A);
+    state.cd.tesla = (state.cd.tesla ?? 0) - dt * fr * (L >= 3 ? 1.2 : 1) * (1 + 0.08 * A);
     if ((state.cd.tesla ?? 0) > 0) return;
     state.cd.tesla = 0.34;
-    const dmg = 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * s.damage;
+    const dmg = 6.5 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'tesla');
     const near = projectiles.query(pos.x, pos.z, range + 1);
     let any = false;
     for (const e of near) {
@@ -419,7 +430,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
       if (d > range + e.radius) continue;
       any = true;
-      enemies.damage(e, dmg, { stun: L >= 4 ? 0.25 : 0, slow: L >= 5 ? 0.3 : 0 });
+      enemies.damage(e, dmg, { stun: L >= 4 ? 0.2 : 0, slow: L >= 5 ? 0.25 : 0 });
       fx.lightning(_v.set(pos.x, 1.1, pos.z), _v2.set(e.pos.x, e.pos.y + e.radius, e.pos.z), paint.chain, 0.12);
       if (Math.random() < 0.4) fx.hitSpark(e.pos.x, e.pos.y + e.radius, e.pos.z, paint.chain, 0, 0);
     }
@@ -434,9 +445,9 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     const s = G.stats, L = s.wep.mortar;
     const A = (s.wepAsc && s.wepAsc.mortar) || 0;
     const pos = tank.root.position;
-    const shots = 1 + L + Math.floor(A / 2);
-    const dmg = 30 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * s.damage;
-    const radius = 2.6 * (1 + 0.15 * (L - 1)) * (1 + 0.08 * A) * s.area;
+    const shots = L + Math.floor(A / 2);
+    const dmg = 26 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'mortar');
+    const radius = 2.5 * (1 + 0.10 * (L - 1)) * (1 + 0.05 * A) * s.area * sizeAoe(s);
     // 目标: 敌群中心或最近敌人
     const cluster = enemies.nearest(5, pos);
     const cx = cluster.length ? cluster[0].pos.x : pos.x + rand(12, 4);
@@ -453,14 +464,13 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
   function fireNova(G) {
     const s = G.stats, L = s.wep.nova;
     const A = (s.wepAsc && s.wepAsc.nova) || 0;
-    const radius = 6.5 * (1 + 0.2 * (L - 1)) * (1 + 0.08 * A) * s.area;
-    const dmg = 18 * (1 + 0.35 * (L - 1)) * (1 + 0.18 * A) * s.damage;
+    const radius = 6.0 * (1 + 0.12 * (L - 1)) * (1 + 0.05 * A) * s.area * sizeAoe(s);
+    const dmg = 14 * (1 + 0.20 * (L - 1)) * (1 + 0.10 * A) * s.damage + flatOf(s, 'nova');
     const pos = tank.root.position;
     projectiles.explodeDamage(pos.x, pos.z, radius, dmg, { knock: true });
     fx.ring(pos.x, pos.z, { r0: 1.5, r1: radius, dur: 0.5, color: paint.nova, opacity: 0.68 });
-    fx.ring(pos.x, pos.z, { r0: 0.8, r1: radius * 0.6, dur: 0.35, color: 0xffffff, opacity: 0.38 });
     fx.explode(pos.x, pos.z, { radius: radius * 0.7, color: paint.nova });
-    world.fovKick(1.2);
+    world.fovKick(0.7);
     sfx.explosion(1.2);
   }
 
@@ -481,7 +491,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const Ag = (s.wepAsc && s.wepAsc.mg) || 0;
       state.cd.mg = (state.cd.mg ?? 0) - dt;
       if ((state.cd.mg ?? 0) <= 0) {
-        state.cd.mg = 0.11 / fr / s.cooldown / (1 + 0.2 * (s.wep.mg - 1)) / (1 + 0.15 * Ag);
+        state.cd.mg = 0.12 / fr / s.cooldown / (1 + 0.10 * (s.wep.mg - 1)) / (1 + 0.08 * Ag);
         fireMG(G);
       }
     }
@@ -496,8 +506,8 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const Al = (s.wepAsc && s.wepAsc.laser) || 0;
       state.cd.laser = (state.cd.laser ?? 0) - dt;
       if ((state.cd.laser ?? 0) <= 0 && state.laserT <= 0) {
-        state.cd.laser = 2.0 / fr / s.cooldown * (s.wep.laser >= 4 ? 0.75 : 1) / (1 + 0.05 * Al);
-        state.laserT = 0.55 + 0.1 * (s.wep.laser - 1) + 0.04 * Al;
+        state.cd.laser = 2.0 / fr / s.cooldown * (s.wep.laser >= 4 ? 0.8 : 1) / (1 + 0.04 * Al);
+        state.laserT = 0.55 + 0.08 * (s.wep.laser - 1) + 0.03 * Al;
         state.laserSlot = (state.laserSlot + 1) % 6;
       }
       updateLaser(G, dt);
@@ -505,7 +515,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.chain > 0) {
       state.cd.chain = (state.cd.chain ?? 0) - dt;
       if ((state.cd.chain ?? 0) <= 0) {
-        state.cd.chain = 1.4 / fr / s.cooldown * (s.wep.chain >= 4 ? 0.7 : 1);
+        state.cd.chain = 1.4 / fr / s.cooldown * (s.wep.chain >= 4 ? 0.8 : 1);
         fireChain(G);
       }
     }
@@ -516,7 +526,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
     if (s.wep.mortar > 0) {
       state.cd.mortar = (state.cd.mortar ?? 0) - dt;
       if ((state.cd.mortar ?? 0) <= 0) {
-        state.cd.mortar = 2.5 / fr / s.cooldown * (s.wep.mortar >= 3 ? 0.75 : 1);
+        state.cd.mortar = 2.5 / fr / s.cooldown * (s.wep.mortar >= 3 ? 0.85 : 1);
         fireMortar(G);
       }
     }
@@ -524,7 +534,7 @@ export function createWeapons(tank, projectiles, enemies, fx, world) {
       const An = (s.wepAsc && s.wepAsc.nova) || 0;
       state.cd.nova = (state.cd.nova ?? 0) - dt;
       if ((state.cd.nova ?? 0) <= 0) {
-        state.cd.nova = 3.0 / fr / s.cooldown * (s.wep.nova >= 3 ? 0.75 : 1) / (1 + 0.05 * An);
+        state.cd.nova = 3.2 / fr / s.cooldown * (s.wep.nova >= 3 ? 0.8 : 1) / (1 + 0.03 * An);
         fireNova(G);
       }
     }

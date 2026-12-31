@@ -12,70 +12,91 @@ import { clamp, rand, dist2, TAU, fmtTime } from './util.js';
 // ------------------------------------------------------------
 // 玩家输出估算 (相对初始主炮 DPS 的倍率, 用于敌人血量动态成长)
 // ------------------------------------------------------------
-const BASE_POWER = (26 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
+// 与 weapons.js 的 FLAT_K 保持同步: 每 1 点固定伤害按武器折算
+const FLAT_K = {
+  cannon: 2.0, mg: 0.35, missile: 1.0, laser: 0.4, chain: 1.2, drone: 0.35,
+  mine: 2.0, flamer: 0.25, tesla: 0.5, mortar: 2.0, nova: 1.2,
+};
+const BASE_POWER = (22 / 0.85) * (1 + 0.05 * 0.5); // 初始主炮 Lv1 理论 DPS (含 5% 基础暴击期望)
 const POWER_RAMP_DUR = 35; // 玩家输出系数爬升时长 (秒): 从当前系数沿缓出曲线爬到新目标
-const POWER_FACTOR_MAX = 2.8;
+const POWER_FACTOR_MAX = 8.0; // 上限调高: 卡牌削弱后后期输出倍率仍可达 80~120x, 敌人血量需继续跟上
+const CARD_MODE_KEY = 'steelstorm_card_mode'; // 选牌方式: 'auto' 每次升级自动弹出 / 'manual' 累计次数手动打开
 const wepAscOf = (s, w) => (s.wepAsc && s.wepAsc[w]) || 0;
+const flatOf = (s, w) => (s.flatDmg || 0) * (FLAT_K[w] || 1);
 export function estimatePowerRatio(s) {
   const w = s.wep || {};
   const dmg = s.damage || 1;
   const fr = s.fireRate || 1;
   const cd = s.cooldown || 1;
   const critMul = 1 + (s.crit || 0) * ((s.critMult || 1.5) - 1); // 暴击期望
+  const splitMul = 1 + Math.min(5, s.splitShards || 0) * 0.35 * 0.6; // 分裂破片折算
   let dps = 0;
 
   if (w.cannon > 0) {
     const L = w.cannon, A = wepAscOf(s, 'cannon');
     const shots = 1 + (s.multishot || 0) + (L >= 4 ? 1 : 0);
-    const per = 26 * (1 + 0.35 * (L - 1)) * (1 + 0.22 * A) * dmg * critMul;
-    dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * fr * cd / 0.85;
+    const per = (22 * (1 + 0.16 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'cannon')) * critMul;
+    dps += per * (1 + 0.6 * Math.max(0, shots - 1)) * splitMul * fr * cd / 0.85;
   }
   if (w.mg > 0) {
     const L = w.mg, A = wepAscOf(s, 'mg');
-    const per = 5 * (1 + 0.25 * (L - 1)) * (1 + 0.15 * A) * dmg * critMul;
+    const shots = 1 + (L >= 4 ? 1 : 0);
+    const per = (4.0 * (1 + 0.12 * (L - 1)) * (1 + 0.08 * A) * dmg + flatOf(s, 'mg')) * (shots > 1 ? 0.62 : 1) * critMul;
     const multi = 1 + 0.25 * (s.pierce || 0) + (L >= 3 ? 0.2 : 0) + (A >= 2 ? 0.1 : 0);
-    const rate = (fr * cd / 0.11 / (1 + 0.2 * (L - 1))) * (L >= 4 ? 2 : 1) * (1 + 0.15 * A);
-    dps += per * multi * rate;
+    const rate = fr * cd / 0.12 / (1 + 0.10 * (L - 1)) / (1 + 0.08 * A);
+    dps += per * shots * multi * rate;
   }
   if (w.missile > 0) {
     const L = w.missile, A = wepAscOf(s, 'missile');
-    const n = 1 + L + Math.floor(A / 2);
-    dps += 22 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * critMul * n * (fr * cd / 1.8);
+    const n = Math.min(7, L + Math.floor(A / 2));
+    const per = (18 * (1 + 0.14 * (L - 1)) * (1 + 0.08 * A) * dmg + flatOf(s, 'missile')) * critMul;
+    dps += per * n * splitMul * (fr * cd / 1.8);
   }
   if (w.laser > 0) {
     const L = w.laser, A = wepAscOf(s, 'laser');
-    const active = 0.55 + 0.1 * (L - 1) + 0.04 * A;
-    const cdL = 2.0 / fr / cd * (L >= 4 ? 0.75 : 1) / (1 + 0.05 * A);
-    dps += 7 * (1 + 0.3 * (L - 1)) * (1 + 0.15 * A) * dmg / 0.07 * (active / (active + cdL)) * 1.6;
+    const active = 0.55 + 0.08 * (L - 1) + 0.03 * A;
+    const cdL = 2.0 / fr / cd * (L >= 4 ? 0.8 : 1) / (1 + 0.04 * A);
+    const per = 5.0 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'laser');
+    dps += per / 0.07 * (active / (active + cdL)) * 1.5;
   }
   if (w.chain > 0) {
     const L = w.chain, A = wepAscOf(s, 'chain');
-    dps += 14 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * Math.min(7, 2 + L + A) / (1.4 / fr / cd * (L >= 4 ? 0.7 : 1));
+    const per = 12 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'chain');
+    dps += per * Math.min(7, 1 + L + A) / (1.4 / fr / cd * (L >= 4 ? 0.8 : 1));
   }
   if (w.drone > 0) {
     const L = w.drone, A = wepAscOf(s, 'drone');
-    const n = L + Math.floor(A / 2);
-    dps += 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * critMul * n * fr * (1 + 0.12 * A) / 0.42;
+    const n = Math.min(7, L + Math.floor(A / 2));
+    const per = (4.5 * (1 + 0.14 * (L - 1)) * (1 + 0.08 * A) * dmg + flatOf(s, 'drone')) * critMul;
+    const dcd = 0.55 / fr / (1 + 0.08 * A) * (L >= 5 ? 0.8 : 1);
+    dps += per * n * splitMul / dcd;
   }
   if (w.mine > 0) {
     const L = w.mine, A = wepAscOf(s, 'mine');
-    dps += 45 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * (L >= 5 ? 2 : 1) / (1.6 / fr / (L >= 3 ? 1.4 : 1) / (1 + 0.1 * A)) * 0.5;
+    const per = 30 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'mine');
+    const interval = 1.8 / fr / (L >= 3 ? 1.2 : 1) / (1 + 0.06 * A);
+    dps += per * (L >= 5 ? 2 : 1) / interval * 0.5;
   }
   if (w.flamer > 0) {
     const L = w.flamer, A = wepAscOf(s, 'flamer');
-    dps += 5 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg / 0.07 * fr * (0.6 + 0.15 * (L - 1)) * (1 + 0.08 * A);
+    const per = 3.5 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'flamer');
+    dps += per / 0.08 * fr * (0.55 + 0.12 * (L - 1)) * (1 + 0.06 * A);
   }
   if (w.tesla > 0) {
     const L = w.tesla, A = wepAscOf(s, 'tesla');
-    dps += 8 * (1 + 0.3 * (L - 1)) * (1 + 0.18 * A) * dmg * fr * (L >= 3 ? 1.4 : 1) * (1 + 0.12 * A) * 2.0 * (1 + 0.08 * A);
+    const per = 6.5 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'tesla');
+    dps += per / 0.34 * fr * (L >= 3 ? 1.2 : 1) * (1 + 0.08 * A) * 2.0 * (1 + 0.05 * A);
   }
   if (w.mortar > 0) {
     const L = w.mortar, A = wepAscOf(s, 'mortar');
-    dps += 30 * (1 + 0.3 * (L - 1)) * (1 + 0.2 * A) * dmg * (1 + L + Math.floor(A / 2)) * 1.5 / (2.5 / fr / cd * (L >= 3 ? 0.75 : 1));
+    const per = 26 * (1 + 0.18 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'mortar');
+    const shots = L + Math.floor(A / 2);
+    dps += per * shots * 1.5 / (2.5 / fr / cd * (L >= 3 ? 0.85 : 1));
   }
   if (w.nova > 0) {
     const L = w.nova, A = wepAscOf(s, 'nova');
-    dps += 18 * (1 + 0.35 * (L - 1)) * (1 + 0.18 * A) * dmg * 1.8 / (3.0 / fr / cd * (L >= 3 ? 0.75 : 1) / (1 + 0.05 * A));
+    const per = 14 * (1 + 0.20 * (L - 1)) * (1 + 0.10 * A) * dmg + flatOf(s, 'nova');
+    dps += per * 1.8 / (3.2 / fr / cd * (L >= 3 ? 0.8 : 1) / (1 + 0.03 * A));
   }
   return dps / BASE_POWER;
 }
@@ -108,6 +129,25 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   try {
     G.run.best = parseFloat(localStorage.getItem('steelstorm_best') || 0) || 0;
   } catch (e) { G.run.best = 0; }
+  G.cardMode = 'auto';
+  try { G.cardMode = localStorage.getItem(CARD_MODE_KEY) === 'manual' ? 'manual' : 'auto'; } catch (e) {}
+
+  /** 切换选牌方式并持久化; 切回自动时若有攒着的升级立即弹出 */
+  function setCardMode(mode) {
+    const m = mode === 'manual' ? 'manual' : 'auto';
+    G.cardMode = m;
+    try { localStorage.setItem(CARD_MODE_KEY, m); } catch (e) {}
+    if (G.ui && G.ui.setCardMode) G.ui.setCardMode(m);
+    if (m === 'auto' && G.state === 'playing' && G.run.pendingLevels > 0) openLevelUp();
+    return m;
+  }
+
+  /** 手动打开攒着的升级选牌 (HUD 待选按钮 / B 键 / 手柄 X) */
+  function openBuffPicker() {
+    if (G.state !== 'playing' || G.run.pendingLevels <= 0) return false;
+    openLevelUp();
+    return true;
+  }
 
   function recompute() {
     const prevRerolls = G.stats.rerolls || 1;
@@ -128,10 +168,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
   }
 
-  /** 玩家输出系数目标值: 0.4 + 0.58*sqrt(输出倍率), 上限 2.8 */
+  /** 玩家输出系数目标值: 0.55 + 0.8*sqrt(输出倍率), 上限 8.0
+   *  卡牌数值削弱后玩家输出倍率约 10~100x, 敌人血量需要跟上这一成长曲线;
+   *  用 sqrt 而不是线性, 避免越级打怪时出现完全打不动的血量墙. */
   function powerTarget() {
     const ratio = Math.max(1, G._powerRatio || 1);
-    return Math.min(POWER_FACTOR_MAX, 0.4 + 0.58 * Math.sqrt(ratio));
+    return Math.min(POWER_FACTOR_MAX, 0.55 + 0.8 * Math.sqrt(ratio));
   }
 
   /** 以当前已生效系数为起点, 重新设定爬升目标 (开局 / 输出变化时调用) */
@@ -185,7 +227,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     G.player.shieldDelayT = 0; G.player.iframe = 0;
     G.run.time = 0; G.run.level = 1; G.run.xp = 0;
     G.run.xpNeed = 1; G.run.kills = 0; G.run.dmgDealt = 0;
-    G.run.pendingLevels = 0; G.run.spawnTimer = 0.8;
+    G.run.pendingLevels = 0; G.run.spawnTimer = 0.8; G.run.eliteCd = 12;
     G.run.bossIndex = 0; G.run.bossTimer = 120;
     G.run.rerolls = 1; G.run.diff = difficultyAt(0);
     G.run.waveLabel = waveLabel(0);
@@ -339,7 +381,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     }
     if (s.killExplode) {
       const kr = s.killExplodeR || 2.5;
-      G.projectiles.explodeDamage(e.pos.x, e.pos.z, kr, 18 * s.damage, {});
+      G.projectiles.explodeDamage(e.pos.x, e.pos.z, kr, 8 * s.damage, {});
       G.fx.ring(e.pos.x, e.pos.z, { r0: 0.4, r1: kr, dur: 0.3, color: 0xff8a1e, opacity: 0.8 });
     }
     // 击杀经验随时间递增 (每 7 分钟 ×2), 保证后期升级速度跟得上敌人血量成长
@@ -458,8 +500,17 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (!wasBonus) R.pendingLevels = Math.max(0, R.pendingLevels - 1);
     ui.hideLevelUp();
     sfx.select();
-    if (R.pendingLevels > 0) openLevelUp();
-    else { G.state = 'playing'; G.timeScale = 1; ui.showOnly('hud-only'); }
+    if (R.pendingLevels > 0) {
+      if (G.cardMode === 'auto') {
+        openLevelUp();
+      } else {
+        // 手动累计模式: 选完一张先回到战斗, 剩余次数继续保留待选
+        G.state = 'playing'; G.timeScale = 1; ui.showOnly('hud-only');
+        if (!wasBonus) ui.toastBig('还有待选强化', `按 B 或点击右侧按钮继续 · 剩余 ${R.pendingLevels}`, 1400);
+      }
+    } else {
+      G.state = 'playing'; G.timeScale = 1; ui.showOnly('hud-only');
+    }
   }
 
   function reroll() {
@@ -539,9 +590,11 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   // 词缀概率与叠加率放缓: 避免出现 2.2^k 血量墙 (高阶精英变成打不动的肉盾)
   function rollEliteTier(t, def) {
     if (!def || def.behavior === 'boss' || def.swarm || def.id === 'swarm_wasp' || def.id === 'hornet') return 0;
-    const chance = Math.min(0.14, 0.02 + t * 0.00009);
+    // 精英必掉一张增益卡: 出现频率必须克制, 否则清怪越快→精英卡越多→输出越高→清怪更快, 形成滚雪球挂机平推.
+    // 概率随时间小幅提高 (2 分钟约 1 只/30 秒, 10 分钟后靠冷却限制在约 1 只/6~8 秒), 叠加率也同步放缓.
+    const chance = Math.min(0.022, 0.006 + t * 0.000012);
     if (Math.random() >= chance) return 0;
-    const stack = Math.min(0.45, 0.2 + t * 0.00008);
+    const stack = Math.min(0.3, 0.12 + t * 0.00003);
     const u = Math.max(1e-9, Math.random());
     return 1 + Math.floor(Math.log(u) / Math.log(stack));
   }
@@ -590,6 +643,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       R.sweepTimer = Math.max(16, rand(42, 26) - Math.min(10, R.time / 120));
       spawnSweepEvent();
     }
+    // 精英刷新冷却: 无论玩家清怪多快, 精英(以及它必掉的增益卡)的产出都有上限
+    R.eliteCd = Math.max(0, (R.eliteCd || 0) - dt);
     R.spawnTimer -= dt;
     if (R.spawnTimer <= 0) {
       R.spawnTimer = R.diff.interval;
@@ -602,11 +657,14 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
         const def = pickSpawnDef(bio);
         if (!def) continue;
         const pos = enemies.ringPos(G.player.pos, 17, 26);
-        // 同屏精英数量有上限 (阶级无上限): 达到上限后本批不再新增精英
+        // 同屏精英数量有上限 (阶级无上限): 达到上限或冷却未好时本批不再新增精英
         let eliteTier = 0;
-        if (eliteLive < ELITE_ALIVE_CAP) {
+        if (eliteLive < ELITE_ALIVE_CAP && (R.eliteCd || 0) <= 0) {
           eliteTier = rollEliteTier(R.time, def);
-          if (eliteTier > 0) eliteLive++;
+          if (eliteTier > 0) {
+            eliteLive++;
+            R.eliteCd = Math.max(5, 11 - R.time / 180);
+          }
         }
         enemies.spawn(def.id, pos, eliteTier, R2);
       }
@@ -619,7 +677,9 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       const pos = enemies.ringPos(G.player.pos, 20, 24);
       const boss = enemies.spawnBoss(def, pos);
       if (boss) {
-        boss.maxHp = def.hp * R.diff.hpS * hpScale;
+        // BOSS 血量按「基础时间曲线 × sqrt(玩家输出系数)」成长: 避免后期 hpS×power 双重指数把 BOSS 变成超长血墙
+        const powerNow = clamp(G._powerFactor || 1, 1, POWER_FACTOR_MAX);
+        boss.maxHp = def.hp * (R.diff.hpS / Math.sqrt(powerNow)) * 0.9 * hpScale;
         boss.hp = boss.maxHp;
         enemies.setBossHealth(boss, boss.maxHp);
         ui.toastBig(def.name, def.sub + ' 来袭');
@@ -746,7 +806,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     tank.root.rotation.y = p.yaw;
 
     // 狂暴 (可叠加提高低血量射速加成)
-    const frenzy = s.frenzy && p.hp < s.maxHp * 0.4 ? 1 + (s.frenzyBonus ?? 0.5) : 1;
+    const frenzy = s.frenzy && p.hp < s.maxHp * 0.4 ? 1 + (s.frenzyBonus ?? 0.12) : 1;
     G._frenzy = frenzy;
 
     // 炮塔自动瞄准 (取最近敌人)
@@ -818,8 +878,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
         updateBlackholes(dt);
       }
 
-      // 升级检查
-      if (R.pendingLevels > 0 && G.state === 'playing') openLevelUp();
+      // 升级检查: 自动模式立即弹出; 手动模式累计次数, 由 HUD 按钮 / B 键 / 手柄 X 触发
+      if (G.cardMode === 'auto' && R.pendingLevels > 0 && G.state === 'playing') openLevelUp();
 
       G.ui.updateHUD(G, G.stats);
     } else if (G.state === 'levelup') {
@@ -868,7 +928,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
           e.pos.z += (dz / d) * f * dt;
           if (Math.random() < dt * 4) G.fx.trail(e.pos.x, e.pos.y + e.radius, e.pos.z, 0xb46bff, 0.24, 0.35);
           if (d < 1.2) {
-            enemies.damage(e, 30 * dt * 3, { spark: false });
+            enemies.damage(e, 20 * dt * 3, { spark: false });
           }
         }
       }
@@ -892,6 +952,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     resume: resumeRun,
     update,
     setState,
+    setCardMode,
+    openBuffPicker,
     damagePlayer,
     debugSpawn(id, n, eliteTier) {
       const diff = dynamicDiff();

@@ -33,6 +33,7 @@ export function createProjectiles(world, fx, enemies) {
       hitSet: null, kind: 'bullet', // bullet | missile | mine | rocket
       target: null, turnRate: 0, accel: 0,
       aoe: 0, trailColor: 0xffffff, trailLv: 0, // 强化外观: 爆炸范围 / 拖尾颜色与等级
+      split: 0, splitChild: false, // 分裂弹头: 命中后分裂出的破片数量 / 是否为破片
     });
   }
   let bCursor = 0;
@@ -55,6 +56,8 @@ export function createProjectiles(world, fx, enemies) {
     b.aoe = opts.aoe ?? 0;
     b.trailColor = opts.trailColor ?? b.color;
     b.trailLv = opts.trailLv ?? 0;
+    b.split = opts.split ?? 0;
+    b.splitChild = !!opts.splitChild;
     // 穿透弹需要记录已命中目标, 避免同一目标重复结算
     if (b.pierce > 0) {
       if (!b.hitSet) b.hitSet = new Set();
@@ -215,6 +218,32 @@ export function createProjectiles(world, fx, enemies) {
     }
   }
 
+  /** 分裂弹头: 在命中点按原飞行方向左右扇形放出破片 (35% 伤害, 破片不再分裂) */
+  function emitSplit(x, y, z, vx, vz, dmg, radius, size, color, split, trailLv, trailColor, crit) {
+    const n = Math.min(5, split | 0);
+    if (n <= 0) return;
+    const sp = Math.hypot(vx, vz) || 1;
+    const dir = Math.atan2(vz, vx);
+    const baseSpeed = Math.max(10, sp * 0.85);
+    for (let i = 0; i < n; i++) {
+      const side = (i % 2 === 0) ? 1 : -1;
+      const a = dir + side * (0.55 + Math.floor(i / 2) * 0.32);
+      spawnBullet({
+        x, y, z,
+        vx: Math.cos(a) * baseSpeed, vz: Math.sin(a) * baseSpeed,
+        dmg: dmg * 0.35,
+        radius: Math.max(0.08, radius * 0.6),
+        size: Math.max(0.08, size * 0.7),
+        color,
+        life: 0.55,
+        trailLv: Math.max(0, trailLv - 1),
+        trailColor,
+        crit,
+        split: 0, splitChild: true,
+      });
+    }
+  }
+
   // ---------- 每帧更新 ----------
   function update(dt, playerPos, stats) {
     curStats = stats || null;
@@ -230,7 +259,12 @@ export function createProjectiles(world, fx, enemies) {
           explodeDamage(b.x, b.z, rad * 0.85, b.dmg, { sparkColor: b.color, crit: b.crit });
           fx.explode(b.x, b.z, { radius: rad * 0.5, color: b.color });
         }
-        b.active = false; b.mesh.visible = false; continue;
+        const sx = b.x, sy = b.y, sz = b.z, svx = b.vx, svz = b.vz;
+        const sd = b.dmg, sr = b.radius, ssz = b.size, sc = b.color, ssplit = b.split;
+        const stl = b.trailLv, stc = b.trailColor, scrit = b.crit, schild = b.splitChild;
+        b.active = false; b.mesh.visible = false;
+        if (ssplit > 0 && !schild) emitSplit(sx, sy, sz, svx, svz, sd, sr, ssz, sc, ssplit, stl, stc, scrit);
+        continue;
       }
 
       if (b.kind === 'missile' && b.target && !b.target.dead) {
@@ -288,14 +322,18 @@ export function createProjectiles(world, fx, enemies) {
             crit: b.crit,
           });
           fx.explode(b.x, b.z, { radius: rad * 0.6, color: b.color });
-          if (b.trailLv >= 2) fx.ring(b.x, b.z, { r0: rad * 0.3, r1: rad * 1.15, dur: 0.3, color: b.color, opacity: 0.6 });
           if (b.kind === 'rocket' || b.kind === 'missile') {
             // 电磁弹头 / 弹幕反射 (仅主炮弹)
             if (b.kind === 'rocket' && curStats) {
               if (curStats.chainOnHit) chainOnHit(b.x, 1.0, b.z, b.dmg * 0.5, curStats.chainOnHit);
               if (curStats.reflect) reflectBullets(b.x, b.z, rad, curStats.reflectChance || 0.25);
             }
-            b.active = false; b.mesh.visible = false; break;
+            const sx = b.x, sy = b.y, sz = b.z, svx = b.vx, svz = b.vz;
+            const sd = b.dmg, sr = b.radius, ssz = b.size, sc = b.color, ssplit = b.split;
+            const stl = b.trailLv, stc = b.trailColor, scrit = b.crit, schild = b.splitChild;
+            b.active = false; b.mesh.visible = false;
+            if (ssplit > 0 && !schild) emitSplit(sx, sy, sz, svx, svz, sd, sr, ssz, sc, ssplit, stl, stc, scrit);
+            break;
           }
         } else {
           const vl = Math.hypot(b.vx, b.vz) || 1;
@@ -304,7 +342,14 @@ export function createProjectiles(world, fx, enemies) {
           enemies.damage(e, b.dmg * critMul, o);
           fx.hitSpark(b.x, b.y, b.z, b.color, b.vx / vl, b.vz / vl);
           if (b.pierce > 0) b.pierce--;
-          else { b.active = false; b.mesh.visible = false; break; }
+          else {
+            const sx = b.x, sy = b.y, sz = b.z, svx = b.vx, svz = b.vz;
+            const sd = b.dmg, sr = b.radius, ssz = b.size, sc = b.color, ssplit = b.split;
+            const stl = b.trailLv, stc = b.trailColor, scrit = b.crit, schild = b.splitChild;
+            b.active = false; b.mesh.visible = false;
+            if (ssplit > 0 && !schild) emitSplit(sx, sy, sz, svx, svz, sd, sr, ssz, sc, ssplit, stl, stc, scrit);
+            break;
+          }
         }
       }
     }

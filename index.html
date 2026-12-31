@@ -46,12 +46,16 @@
       <div id="btn-pause" title="暂停 (P)">❚❚</div>
     </div>
 
+    <div id="buff-pick" class="hidden" title="打开强化选牌 (B / 手柄 X)">
+      <span class="bp-ico">🧬</span><span class="bp-txt">待选强化</span><b id="buff-pick-count">×0</b>
+    </div>
+
     <div id="buff-dock">
       <div id="buffs-title">已获强化 <span id="buff-count">0</span></div>
       <div id="buffs-list"></div>
     </div>
 
-    <div id="tip-bar">WASD / 方向键 移动 &nbsp;·&nbsp; 主炮自动索敌开火 &nbsp;·&nbsp; V 切换视角 &nbsp;·&nbsp; P 暂停 &nbsp;·&nbsp; M 静音</div>
+    <div id="tip-bar">WASD / 方向键 移动 &nbsp;·&nbsp; 主炮自动索敌开火 &nbsp;·&nbsp; V 切换视角 &nbsp;·&nbsp; B 待选强化 &nbsp;·&nbsp; P 暂停 &nbsp;·&nbsp; M 静音</div>
     <div id="toast" class="hidden"></div>
   </div>
 
@@ -64,7 +68,7 @@
       <p class="menu-sub">驾驶主角坦克，在废土防线迎击从四面八方涌来的变异怪物与失控机械。<br>击杀掉落碎片，拾取升级，构筑属于你的百种强化流派。</p>
       <div class="menu-feats">
         <div class="feat"><span>🧟</span><b>58 种敌人</b><i>怪物 · 机械 · 精英 · 16 大 BOSS</i></div>
-        <div class="feat"><span>🧬</span><b>128+ 升华强化</b><i>武器 · 属性 · 满级融合升华</i></div>
+        <div class="feat"><span>🧬</span><b>184 强化卡</b><i>固定/百分比 · 全武器 · 分裂 · 升华</i></div>
         <div class="feat"><span>💥</span><b>11 种武器</b><i>主炮 · 导弹 · 激光 · 闪电链…</i></div>
         <div class="feat"><span>♾</span><b>无尽增压</b><i>5 大生态区 · 主题敌群 · 精英叠加</i></div>
       </div>
@@ -76,7 +80,7 @@
       <div class="menu-record" id="menu-record"></div>
       <button id="btn-continue" class="btn-primary hidden">▶ 继续作战 <span id="continue-info" class="continue-info"></span></button>
       <button id="btn-start" class="btn-primary">开 始 作 战</button>
-      <div class="menu-hint">主炮全自动瞄准 · 站在碎片附近自动吸取 · 升级时从 3 张强化中选择 1 张</div>
+      <div class="menu-hint">主炮全自动瞄准 · 站在碎片附近自动吸取 · 升级时可选择「自动弹出」或「累计手动」选牌方式</div>
     </div>
   </div>
 
@@ -90,6 +94,10 @@
       </div>
       <div id="cards"></div>
       <div class="levelup-foot">
+        <div class="mode-switch" id="levelup-mode" role="group" aria-label="升级选牌方式" title="自动弹出：每次升级立刻选牌；累计手动：攒着升级次数，点 HUD 按钮或按 B 再选（T 键快速切换）">
+          <button type="button" class="mode-opt" data-card-mode="auto">⚡ 自动弹出</button>
+          <button type="button" class="mode-opt" data-card-mode="manual">🧬 累计手动</button>
+        </div>
         <button id="btn-reroll" class="btn-ghost">🎲 再抽一次 <span id="reroll-count">×0</span></button>
         <div id="pending-info" class="hidden"></div>
       </div>
@@ -108,6 +116,13 @@
       </div>
 
       <div id="pause-buffs-pane" class="pause-pane">
+        <div class="pause-mode-row">
+          <span class="pm-label">升级选牌方式</span>
+          <div class="mode-switch" role="group" aria-label="升级选牌方式">
+            <button type="button" class="mode-opt" data-card-mode="auto">⚡ 自动弹出</button>
+            <button type="button" class="mode-opt" data-card-mode="manual">🧬 累计手动</button>
+          </div>
+        </div>
         <div class="pause-split">
           <div class="pause-left">
             <div class="pause-title">当前构筑 <span id="pause-buff-total" class="dim"></span></div>

@@ -51,9 +51,9 @@ export const ENEMY_MODEL_MAP = {
   shield_bot:    M('mint_humanoid_robot.glb', { tint: 0x9fd8ff }),
   turret_walker: M('us_mech_finn.glb', { clip: 'Idle', tint: 0xc8d4e6 }),
   sentinel:      M('cp_turret_gun.glb', { tint: 0xffd0a0 }),
-  hover_tank:    M('cp_tank.glb', { tint: 0xc8d4e6 }),
+  hover_tank:    M('cp_tank.glb', { tint: 0xc8d4e6, noGait: true }),
   phase_drone:   M('cp_flying_gun.glb', { clip: 'Idle', tint: 0xb8a0ff }),
-  bomber:        M('us_ship_barbara.glb', { rotY: -Math.PI / 2, tint: 0xffb090 }),
+  bomber:        M('us_ship_barbara.glb', { rotY: -Math.PI / 2, tint: 0xffb090, noGait: true }),
   mine_layer:    M('mint_small_robot.glb', { clip: 'walk', tint: 0xffd0a0 }),
   mortar_mech:   M('us_mech_fernando.glb', { clip: 'Idle', tint: 0xffc8a0 }),
   laser_mech:    M('cp_large_gun.glb', { clip: 'Idle', tint: 0xffa0a0 }),
@@ -253,6 +253,7 @@ function buildRigGLTF(gltf, def, cfg) {
   probe.remove(template);
   return {
     template, idle, move, attack, rotY: (cfg && cfg.rotY) || 0,
+    height: size.y * scale,
     norm: { scale, x: -center.x * scale, y: -box.min.y * scale, z: -center.z * scale },
   };
 }
@@ -406,20 +407,15 @@ export function bakeEnemyGLTF(gltf, def, cfg) {
   const proto = new THREE.Group();
   proto.name = 'enemyModel_' + (def.id || 'unknown');
   const isMech = def.type === 'mech';
+  const normH = sizeY * scale;
+  // 静态模型没有骨骼: 把下半身按左右分成两片"腿"枢轴, 移动时交替前后摆动, 不再整体平移.
+  // 仅对无动画、地面移动类模型做拆分 (飞行/固定炮台/履带坦克跳过).
+  const hasAnim = !!(gltf.animations && gltf.animations.length);
+  const doGaitSplit = !hasAnim && !def.flying && def.behavior !== 'stationary'
+    && !(cfg && (cfg.noGait || cfg.gait === false)) && normH > 0.4;
+  const legH = normH * 0.42;
+  let gaitIdx = 0;
   for (const g of groups) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
-    if (g.textured) {
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(g.uv, 2));
-    } else {
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(g.col, 3));
-    }
-    if (!g.flat && g.norm.length === g.pos.length && g.norm.length > 0) {
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(g.norm, 3));
-    } else {
-      geo.computeVertexNormals();
-    }
-    geo.computeBoundingSphere();
     let material;
     if (g.textured) {
       material = g.mat.clone();
@@ -440,12 +436,71 @@ export function bakeEnemyGLTF(gltf, def, cfg) {
         emissiveIntensity: glowI || 0,
       });
     }
-    const mesh = new THREE.Mesh(geo, material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = false;
-    proto.add(mesh);
+    const makeGeo = (partPos, partUv, partCol, partNorm) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(partPos, 3));
+      if (g.textured) geo.setAttribute('uv', new THREE.Float32BufferAttribute(partUv, 2));
+      else geo.setAttribute('color', new THREE.Float32BufferAttribute(partCol, 3));
+      if (!g.flat && partNorm.length === partPos.length && partNorm.length > 0) {
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(partNorm, 3));
+      } else {
+        geo.computeVertexNormals();
+      }
+      geo.computeBoundingSphere();
+      return geo;
+    };
+    if (!doGaitSplit) {
+      const mesh = new THREE.Mesh(makeGeo(g.pos, g.uv, g.col, g.norm), material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      proto.add(mesh);
+      continue;
+    }
+    const parts = {
+      body: { pos: [], uv: [], col: [], norm: [] },
+      legL: { pos: [], uv: [], col: [], norm: [] },
+      legR: { pos: [], uv: [], col: [], norm: [] },
+    };
+    const hasNorm = g.norm.length === g.pos.length && g.norm.length > 0;
+    const triN = g.pos.length / 9;
+    for (let t = 0; t < triN; t++) {
+      const o9 = t * 9;
+      const cx = (g.pos[o9] + g.pos[o9 + 3] + g.pos[o9 + 6]) / 3;
+      const cy = (g.pos[o9 + 1] + g.pos[o9 + 4] + g.pos[o9 + 7]) / 3;
+      // 下半身且明显偏左/偏右的三角形归入对应腿; 中间区域与上半身留在 body
+      const key = (cy < legH && Math.abs(cx) > 0.06) ? (cx < 0 ? 'legL' : 'legR') : 'body';
+      const pt = parts[key];
+      for (let k = 0; k < 9; k++) {
+        pt.pos.push(g.pos[o9 + k]);
+        if (hasNorm) pt.norm.push(g.norm[o9 + k]);
+      }
+      if (g.textured) {
+        for (let k = 0; k < 6; k++) pt.uv.push(g.uv[t * 6 + k]);
+      } else {
+        for (let k = 0; k < 9; k++) pt.col.push(g.col[o9 + k]);
+      }
+    }
+    if (parts.body.pos.length) {
+      const mesh = new THREE.Mesh(makeGeo(parts.body.pos, parts.body.uv, parts.body.col, parts.body.norm), material);
+      mesh.castShadow = true; mesh.receiveShadow = false;
+      mesh.name = 'gaitBody_' + gaitIdx;
+      proto.add(mesh);
+    }
+    for (const [key, label] of [['legL', 'L'], ['legR', 'R']]) {
+      const pt = parts[key];
+      if (!pt.pos.length) continue;
+      const pivot = new THREE.Group();
+      pivot.name = 'gaitLeg' + label + '_' + gaitIdx;
+      pivot.position.y = legH;
+      const mesh = new THREE.Mesh(makeGeo(pt.pos, pt.uv, pt.col, pt.norm), material);
+      mesh.castShadow = true; mesh.receiveShadow = false;
+      mesh.position.y = -legH; // 顶点仍以地面 y=0 建模, 平移回枢轴下方使旋转发生在髋部
+      pivot.add(mesh);
+      proto.add(pivot);
+      gaitIdx++;
+    }
   }
-  return { proto, height: sizeY * scale };
+  return { proto, height: normH };
 }
 
 // ---------------- 运行时生成 ----------------
@@ -518,20 +573,29 @@ export function getLoadedEnemyModelMesh(def) {
     const inner = entry.proto.clone(true);
     inner.scale.setScalar(sizeScale);
     animRoot.add(inner);
+    // 收集烘焙时拆出的左右腿摆动枢轴 (静态有脚模型)
+    const legsL = [], legsR = [];
+    inner.traverse((o) => {
+      if (!o.name) return;
+      if (o.name.startsWith('gaitLegL_')) legsL.push(o);
+      else if (o.name.startsWith('gaitLegR_')) legsR.push(o);
+    });
+    if (legsL.length || legsR.length) outer.userData.gaitLegs = { L: legsL, R: legsR };
   }
   outer.userData.animRoot = animRoot;
   outer.userData.rig = rigAnim;
   outer.userData.animSize = sizeScale;
+  outer.userData.animHeight = (rigAnim ? (entry.rig.height || entry.height || 1.6) : (entry.height || 1.6)) * sizeScale;
 
   if (def.behavior === 'boss') {
-    const ring = new THREE.Mesh(RING_GEO, ringMat(def.colorA ?? 0xff4030, 0.5));
+    const ring = new THREE.Mesh(RING_GEO, ringMat(def.colorA ?? 0xff4030, 0.3));
     ring.rotation.x = -Math.PI / 2;
     ring.scale.setScalar((def.radius || 1) * 1.08);
     ring.position.y = (def.radius || 1) * 0.55;
     ring.userData.ring = true;
     outer.add(ring);
   } else if (def.shield) {
-    const ring = new THREE.Mesh(RING_GEO, ringMat(0x4a8cff, 0.6));
+    const ring = new THREE.Mesh(RING_GEO, ringMat(0x4a8cff, 0.36));
     ring.rotation.x = -Math.PI / 2;
     ring.scale.setScalar((def.radius || 1) * 1.28);
     ring.position.y = (def.radius || 1) * 0.85;
@@ -572,8 +636,10 @@ function ensureAnimState(mesh) {
   st = {
     root, rig: mesh.userData.rig || null,
     size: mesh.userData.animSize || 0.6,
+    height: mesh.userData.animHeight || ((mesh.userData.animSize || 0.6) * 1.6),
+    legs: mesh.userData.gaitLegs || null,
     phase: Math.random() * TAU, seed: Math.random() * TAU,
-    moving: 0, atkT: 0, atkDur: 0.45, atkKind: 'melee', atkScale: 1,
+    moving: 0, hit: 0, atkT: 0, atkDur: 0.45, atkKind: 'melee', atkScale: 1,
   };
   mesh.userData.animState = st;
   return st;
@@ -644,18 +710,29 @@ export function updateEnemyAnimation(mesh, dt, moving, speedNorm = 0, flying = f
   atkP = Math.max(0, Math.min(1, atkP));
 
   const hasSkel = !!(st.rig && st.rig.mixer);
+  const hasDistinctMove = !!(st.rig && st.rig.actions && st.rig.actions.move && st.rig.actions.move !== st.rig.actions.idle);
   const amp = st.size;
-  const procMul = hasSkel ? 0.72 : 1.4;
+  const hAmp = Math.max(0.45, st.height || 1.2);
+  const procMul = hasSkel ? (hasDistinctMove ? 0.72 : 1.15) : 1.35;
+
+  // 受击脉冲: 一次性衰减, 只作用在 animRoot 上 (最大约 +8%), 绝不改变外层精英体型
+  const hitPulse = mesh.userData.hitPulse || 0;
+  if (hitPulse > 0) { st.hit = Math.min(1.4, Math.max(st.hit, hitPulse)); mesh.userData.hitPulse = 0; }
+  st.hit = Math.max(0, st.hit - dt * 6.5);
+  const hitK = 1 + st.hit * 0.06;
+
   let px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1;
 
   if (flying) {
-    py = Math.sin(st.phase * 0.9 + st.seed) * 0.06 * amp * (0.35 + 0.65 * mv);
-    rz = Math.sin(st.phase * 0.8 + st.seed) * 0.1 * mv * procMul;
-    rx = Math.cos(st.phase * 0.7 + st.seed) * 0.05 * mv * procMul;
+    py = Math.sin(st.phase * 0.9 + st.seed) * 0.075 * hAmp * (0.35 + 0.65 * mv) * procMul;
+    rz = Math.sin(st.phase * 0.8 + st.seed) * 0.12 * mv * procMul;
+    rx = Math.cos(st.phase * 0.7 + st.seed) * 0.06 * mv * procMul;
   } else {
-    py = Math.abs(Math.sin(st.phase)) * 0.055 * amp * mv * procMul;
-    rz = Math.sin(st.phase) * 0.075 * mv * procMul;
+    py = Math.abs(Math.sin(st.phase)) * 0.055 * hAmp * mv * procMul;
+    rz = Math.sin(st.phase) * 0.09 * mv * procMul;
     rx = Math.max(0, Math.sin(st.phase)) * 0.035 * mv * procMul;
+    // 有骨骼但只有 Idle (没有独立走/跑片段) 的模型: 用更明显的跳步起伏表现移动
+    if (hasSkel && !hasDistinctMove && mv > 0.01) py += Math.abs(Math.sin(st.phase)) * 0.07 * hAmp * mv;
     const br = Math.sin(st.phase * 0.9 + st.seed) * (1 - mv * 0.7);
     sy *= 1 + br * 0.02;
     sx *= 1 - br * 0.01;
@@ -663,7 +740,7 @@ export function updateEnemyAnimation(mesh, dt, moving, speedNorm = 0, flying = f
   }
   rx += 0.09 * mv * procMul;
   if (mv > 0.01) {
-    const sq = Math.sin(st.phase * 2) * 0.025 * mv;
+    const sq = Math.sin(st.phase * 2) * 0.03 * mv;
     sy *= 1 + sq;
     sx *= 1 - sq * 0.5;
     sz *= 1 - sq * 0.5;
@@ -690,9 +767,22 @@ export function updateEnemyAnimation(mesh, dt, moving, speedNorm = 0, flying = f
     }
   }
 
+  sx *= hitK; sy *= hitK; sz *= hitK;
   st.root.position.set(px, py, pz);
   st.root.rotation.set(rx, ry, rz);
   st.root.scale.set(sx, sy, sz);
+
+  // 静态模型步态: 左右腿枢轴交替绕髋部前后摆动 (移动时脚真正迈步, 不再整体平移)
+  if (st.legs) {
+    if (!flying && mv > 0.01) {
+      const stride = Math.sin(st.phase) * 0.65 * mv * (0.55 + 0.45 * Math.min(1, spdN));
+      for (const p of st.legs.L) p.rotation.x = stride;
+      for (const p of st.legs.R) p.rotation.x = -stride;
+    } else {
+      for (const p of st.legs.L) p.rotation.x = 0;
+      for (const p of st.legs.R) p.rotation.x = 0;
+    }
+  }
 
   if (hasSkel) {
     const rig = st.rig;
@@ -723,6 +813,10 @@ export function updateEnemyAnimation(mesh, dt, moving, speedNorm = 0, flying = f
         next.play();
         if (prev && prev !== next) prev.fadeOut(0.18);
         rig.cur = next;
+      }
+      // 移动片段播放速度跟随实际移速 (慢走/冲刺时步频同步)
+      if (rig.cur === moveA && moveA !== idleA) {
+        rig.cur.setEffectiveTimeScale(0.8 + 0.55 * Math.min(1, spdN));
       }
     }
     if (md > 0) rig.mixer.update(md);
