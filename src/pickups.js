@@ -84,7 +84,7 @@ export function createPickups(world, fx) {
     p.mesh.rotation.set(0, 0, 0);
     const boost = (meta && meta.boost) || 0;
     const colors = {
-      chest: 0xffd166, bigchest: 0xff8a1e, heal: 0x5dff9a, magnet: 0x49c8ff, nuke: 0xff4a4a,
+      chest: 0xffd166, bigchest: 0xff8a1e, heal: 0x5dff9a, magnet: 0x49c8ff, nuke: 0xff4a4a, vacuum: 0xb47bff,
       card: boost >= 5 ? 0xff4adf : (boost >= 2 ? 0xff8a1e : 0x5ce1ff),
     };
     p.mesh.material.color.set(colors[kind] || 0xffd166);
@@ -164,7 +164,7 @@ export function createPickups(world, fx) {
       } else {
         p.mesh.position.set(p.x, 0.6 + Math.sin(p.phase) * 0.15, p.z);
         p.mesh.rotation.y += dt * 1.8;
-        p.mesh.scale.setScalar(sc);
+        p.mesh.scale.setScalar((p.kind === 'vacuum' ? 1.4 : 1) * sc);
       }
       dx = playerPos.x - p.x; dz = playerPos.z - p.z;
       d = Math.hypot(dx, dz) || 0.001;

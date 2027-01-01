@@ -624,14 +624,14 @@ export function createEnemySystem(world, fx, hooks) {
       } else if (beh === 'blink') {
         e.blinkCd = (e.blinkCd != null ? e.blinkCd : rand(1, 0)) - dt;
         mvx = nx; mvz = nz;
-        if (e.blinkCd <= 0 && dpd > 7) {
-          e.blinkCd = e.def.blinkCd;
+        if (e.blinkCd <= 0 && dpd > 13) {
+          e.blinkCd = Math.max(4.5, e.def.blinkCd);
           triggerEnemyAttack(e.mesh, 'charge');
           const a = rand(TAU), r = rand(e.def.blinkDist, 2);
           const col = e.def.type === 'mech' ? 0x5ce1ff : 0xb46bff;
           fx.ring(e.pos.x, e.pos.z, { r0: e.radius, r1: 2.2, color: col, opacity: 0.8 });
-          // 闪现绕到玩家周围: 落点与玩家保持至少 BLINK_MIN_DIST 米, 绝不贴脸瞬移造成接触伤害
-          const BLINK_MIN_DIST = 5.5;
+          // 闪现只在远处 (>13m) 靠近用, 落点与玩家保持至少 10 米, 绝不往脸上连跳
+          const BLINK_MIN_DIST = 10;
           let tx = e.pos.x + Math.cos(a) * r, tz = e.pos.z + Math.sin(a) * r;
           const ddx = tx - playerPos.x, ddz = tz - playerPos.z;
           const dPl = Math.hypot(ddx, ddz) || 0.001;

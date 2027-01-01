@@ -242,6 +242,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     const startBio = biomeById('wasteland');
     G.run.biomeId = startBio.id; G.run.biomeName = startBio.name;
     G.run.sweepTimer = 35;
+    G.run.vacuumTimer = 30;
     G.bonusPick = false;
     G.spawnCards = [];
     G._revived = false; G._dnCd = 0; G._bhCd = 0; G._frenzy = 1;
@@ -291,6 +292,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     const bio = biomeById(data.biomeId || 'wasteland');
     R.biomeId = bio.id; R.biomeName = bio.name;
     R.sweepTimer = data.sweepTimer != null ? data.sweepTimer : 32;
+    R.vacuumTimer = data.vacuumTimer != null ? data.vacuumTimer : 30;
     G._revived = !!data.revived;
     G._powerRatio = data.powerRatio || 1;
     G._powerFactor = data.powerFactor || 1;
@@ -558,6 +560,26 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.player.hp = Math.min(s.maxHp, G.player.hp + s.maxHp * 0.25);
       G.fx.dmgText(x, 1.6, z, '+25%', 'heal');
       sfx.pickup();
+    } else if (kind === 'vacuum') {
+      // 全图吸取: 自动收取场上所有经验碎片与增益卡牌; 血包(heal)不受影响
+      let totalXp = 0, xpCount = 0;
+      for (const p of G.pickups.pickups) {
+        if (!p.active) continue;
+        p.active = false; p.mesh.visible = false;
+        totalXp += p.value || 0; xpCount++;
+      }
+      let cards = 0;
+      for (const p of G.pickups.specials) {
+        if (!p.active || p.kind !== 'card') continue;
+        p.active = false; p.mesh.visible = false;
+        cards++;
+        onSpecial('card', p.x, p.z, p.meta);
+      }
+      if (totalXp > 0) addXp(totalXp * s.xpGain);
+      G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 0.6, r1: 36, dur: 0.7, color: 0xb46bff, opacity: 0.7 });
+      world.flash(0.25);
+      sfx.pickup(1.5);
+      ui.toastBig('全图吸取', `经验 ×${xpCount}${cards ? ` · 卡牌 ×${cards}` : ''}`);
     } else if (kind === 'magnet') {
       for (const p of G.pickups.pickups) {
         if (!p.active) continue;
@@ -667,6 +689,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     // 精英刷新冷却: 无论玩家清怪多快, 精英(以及它必掉的增益卡)的产出都有上限
     R.eliteCd = Math.max(0, (R.eliteCd || 0) - dt);
     // 地图医疗包: 每 24~34 秒在身边 12~20 米处刷新一个血包 (残血时更快), 不依赖吸血 buff 也能续航
+    R.vacuumTimer = (R.vacuumTimer == null ? 24 : R.vacuumTimer) - dt;
+    if (R.vacuumTimer <= 0) {
+      R.vacuumTimer = rand(55, 40);
+      const vp = enemies.ringPos(G.player.pos, 12, 22);
+      G.pickups.spawnSpecial(vp.x, vp.z, 'vacuum');
+    }
     R.healTimer = (R.healTimer == null ? 16 : R.healTimer) - dt;
     if (R.healTimer <= 0) {
       const hpR = G.player.hp / Math.max(1, G.stats.maxHp);
