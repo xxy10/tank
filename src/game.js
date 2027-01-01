@@ -496,6 +496,12 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   function openLevelUp() {
     const R = G.run;
     const cardDefs = drawThree(G.upgrades, { stats: G.stats, run: { time: R.time } }, R.level <= 4 && R.kills < 30);
+    // 兜底: 极端情况下没有任何可选卡时直接跳过本次强化, 不把玩家卡在选牌界面
+    if (!cardDefs || !cardDefs.length) {
+      R.pendingLevels = Math.max(0, R.pendingLevels - 1);
+      G.state = 'playing'; G.timeScale = 1; ui.showOnly('hud-only');
+      return;
+    }
     G.spawnCards = cardDefs;
     G.bonusPick = false;
     G.state = 'levelup';
@@ -506,6 +512,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   /** 传说宝箱: 必出稀有以上三选一 */
   function openChestPick(defs, title, kicker) {
     const R = G.run;
+    if (!defs || !defs.length) return;
     G.spawnCards = defs;
     G.bonusPick = true;
     G.state = 'levelup';

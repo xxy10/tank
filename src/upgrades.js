@@ -273,19 +273,38 @@ card({
   apply: (s) => { s.splitShards += 1; },
 });
 
+// ---------- F. 循环补给卡 (常规卡池全部抽满后用来补足三选一, 可无限叠加, 不会升华) ----------
+const supplyCard = (id, name, icon, desc, apply) =>
+  card({ id, kind: 'stat', name, icon, rarity: 'r2', desc, apply, repeatable: true, maxLv: 9999, ascendable: false });
+supplyCard('sup_dmg', '过载校准', '🧨', '全武器伤害 +3%（可无限叠加）', (s) => { s.damage += 0.03; });
+supplyCard('sup_cd', '散热优化', '🔋', '武器冷却 -2%（可无限叠加）', (s) => { s.cooldown -= 0.02; });
+supplyCard('sup_hp', '战地补给', '🛡️', '最大生命 +15（可无限叠加）', (s) => { s.maxHp += 15; });
+export const SUPPLY_DEFS = UPGRADE_DEFS.filter((d) => d.repeatable);
+
 // ---------------- 卡牌分组 / 满级 / 升华 ----------------
 // 不属于升华体系的卡牌 (一次性功能卡)
 const ASC_EXCLUDE = new Set(['repair_kit', 'revive']);
 for (const def of UPGRADE_DEFS) {
+  if (def.repeatable) { def.family = null; def.maxLv = 9999; def.ascendable = false; continue; }
   if (def.kind === 'weapon') {
     def.family = 'w_' + def.weapon;
     def.maxLv = 1;
     def.ascendable = def.level === 5; // 武器升到 5 级卡时触发整系升华
   } else if (def.kind === 'stat') {
     def.family = def.id.replace(/[0-9]+$/, ''); // dmg1/dmg2/dmg3 → 同一系 dmg
-    def.maxLv = (def.id === 'revive' || def.id === 'multi1' || def.id === 'multi2' || def.id === 'dashc2') ? 1
+    const baseCap = (def.id === 'revive' || def.id === 'multi1' || def.id === 'multi2' || def.id === 'dashc2') ? 1
       : (def.id === 'dashc1' || /^pierce/.test(def.id)) ? 2 : 3;
-    def.ascendable = !ASC_EXCLUDE.has(def.id);
+    def.ascBaseLv = baseCap; // 升华基准所需层数 (兼容旧存档的升华卡)
+    if (def.id === 'revive' || def.id === 'repair_kit') {
+      // 一次性功能卡保持原上限
+      def.maxLv = baseCap;
+      def.ascendable = false;
+    } else {
+      // 基础属性 buff (血量/吸血/护盾/伤害/射速/暴击/装甲/回血/移速等) 无上限, 可无限叠加
+      def.maxLv = 999999;
+      def.ascendable = false;
+      def.unlimited = true;
+    }
   } else {
     def.family = def.id;
     def.maxLv = 3;
@@ -385,7 +404,7 @@ export function recomputeStats(owned) {
           // 武器牌最高有效等级为 5 (6 级牌仅为历史占位, 防止升华基准把武器抬到 6 级)
           s.wep[bdef.weapon] = Math.max(s.wep[bdef.weapon], Math.min(5, bdef.level));
         } else {
-          const lv = bdef.maxLv || 1;
+          const lv = bdef.ascBaseLv || bdef.maxLv || 1;
           for (let i = 0; i < lv; i++) bdef.apply(s);
         }
       }
@@ -402,23 +421,24 @@ export function recomputeStats(owned) {
   }
   // 钳制: 给所有可叠加属性设置硬上限, 防止乘算/堆叠失控
   s.maxHp = Math.round(s.maxHp);
-  s.damage = Math.min(2.6, Math.max(1, s.damage));
-  s.fireRate = Math.min(2.2, Math.max(1, s.fireRate));
-  s.cooldown = Math.max(0.55, s.cooldown);
-  s.area = Math.min(2.0, Math.max(0.7, s.area));
-  s.projSpeed = Math.min(1.8, Math.max(0.8, s.projSpeed));
-  s.projSize = Math.min(1.9, Math.max(0.8, s.projSize));
-  s.armor = Math.min(0.6, s.armor);
-  s.crit = Math.min(0.6, s.crit);
-  s.critMult = Math.min(3.5, s.critMult);
-  s.pickup = Math.min(18, s.pickup);
-  s.speed = Math.min(11, s.speed);
-  s.xpGain = Math.min(2.2, s.xpGain);
+  // 基础属性 buff 已改为无限叠加: 上限放宽到很高, 只保留防数值爆炸的硬保险
+  s.damage = Math.max(1, s.damage);
+  s.fireRate = Math.max(1, s.fireRate);
+  s.cooldown = Math.max(0.15, s.cooldown);
+  s.area = Math.min(6, Math.max(0.7, s.area));
+  s.projSpeed = Math.min(4, Math.max(0.8, s.projSpeed));
+  s.projSize = Math.min(4, Math.max(0.8, s.projSize));
+  s.armor = Math.min(0.85, s.armor);
+  s.crit = Math.min(1, s.crit);
+  s.critMult = Math.min(20, s.critMult);
+  s.pickup = Math.min(40, s.pickup);
+  s.speed = Math.min(20, s.speed);
+  s.xpGain = Math.min(10, s.xpGain);
   s.revive = Math.min(1, s.revive);
   s.dashMax = Math.min(6, Math.max(2, Math.round(s.dashMax || 2)));
   s.dashCd = Math.max(1.5, s.dashCd || 5.5);
   s.atkRange = Math.min(2.2, Math.max(1, s.atkRange || 1));
-  s.flatDmg = Math.max(0, Math.min(12, s.flatDmg));
+  s.flatDmg = Math.max(0, s.flatDmg);
   s.splitShards = Math.max(0, Math.min(5, Math.round(s.splitShards || 0)));
   for (const w in s.wepAsc) s.wepAsc[w] = Math.min(5, s.wepAsc[w] || 0);
   // 抹掉二进制浮点累计误差 (如 0.1+0.2 = 0.30000000000000004), 避免 UI/存档出现长小数尾巴
@@ -462,8 +482,8 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
     if (count > 0 && count < def.maxLv) avail.push(def);
   }
   for (const def of UPGRADE_DEFS) {
-    if (def.kind === 'ascend') continue;
-    if (def.family && ascended.has(def.family)) continue;
+    if (def.kind === 'ascend' || def.repeatable) continue;
+    if (def.family && ascended.has(def.family) && !def.unlimited) continue;
     if (def.kind === 'weapon') {
       if (weaponCardAvailable(def, owned)) avail.push(def);
     } else {
@@ -471,6 +491,10 @@ export function drawThree(owned, run, luckyGuaranteeWeapon, opts = {}) {
       if (count >= (def.maxLv || 3)) continue; // 满级 (或已升华) 的卡不再出现
       avail.push(def);
     }
+  }
+  // 常规卡池被抽空时用循环补给卡补足三选一, 保证永远不会无牌可选卡死
+  if (avail.length < 3) {
+    for (const def of SUPPLY_DEFS) if (!avail.includes(def)) avail.push(def);
   }
 
   // 稀有度权重: 时间越往后, 史诗/传说/升华等高强度卡出现概率越高
@@ -552,8 +576,8 @@ export function drawCard(owned, run, opts = {}) {
     if (count > 0 && count < def.maxLv) avail.push(def);
   }
   for (const def of UPGRADE_DEFS) {
-    if (def.kind === 'ascend') continue;
-    if (def.family && ascended.has(def.family)) continue;
+    if (def.kind === 'ascend' || def.repeatable) continue;
+    if (def.family && ascended.has(def.family) && !def.unlimited) continue;
     if (def.kind === 'weapon') {
       if (weaponCardAvailable(def, owned)) avail.push(def);
     } else {
@@ -562,6 +586,7 @@ export function drawCard(owned, run, opts = {}) {
       avail.push(def);
     }
   }
+  if (avail.length === 0) for (const def of SUPPLY_DEFS) avail.push(def);
 
   const late = Math.min(1, t / 540);
   const baseW = {

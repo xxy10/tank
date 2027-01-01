@@ -103,6 +103,7 @@ export function createUI() {
   function levelText(def, n) {
     if (def.kind === 'ascend') return `升华 Lv.${n}/${def.maxLv}`;
     if (def.kind === 'weapon') return `Lv.${def.level}`;
+    if (def.unlimited || def.repeatable) return `Lv.${n}（无上限）`;
     return `Lv.${n}/${def.maxLv || 3}`;
   }
 
@@ -117,7 +118,11 @@ export function createUI() {
     const route = getAscendRoute(id);
     const ascOwned = route && route.ascDef ? (ownedMap.get(route.ascDef.id) || 0) : 0;
     let routeHtml = '';
-    if (!route || !route.ascDef) {
+    if (def.unlimited) {
+      routeHtml = '<div class="route-note">基础属性强化：没有等级上限，可以无限叠加。</div>';
+    } else if (def.repeatable) {
+      routeHtml = '<div class="route-note">循环补给强化：卡池抽满后的保底补给，可以无限叠加。</div>';
+    } else if (!route || !route.ascDef) {
       routeHtml = '<div class="route-note">一次性功能强化，没有升华路线。</div>';
     } else {
       const nodes = route.baseDefs.map((bd) => {
@@ -126,6 +131,7 @@ export function createUI() {
         let st;
         if (ascOwned > 0) st = '已融合 ✦';
         else if (isWep) st = bd.level === 2 ? '初始解锁' : (bn > 0 ? `武器 Lv.${bd.level}` : `Lv.${bd.level} 未解锁`);
+        else if (bd.unlimited || bd.repeatable) st = `已拥有 ${bn} 层（可无限叠加）`;
         else st = `已拥有 ${bn}/${bd.maxLv || 3} 层`;
         const cls = ['rnode', ascOwned > 0 ? 'done' : ((bn > 0 || (isWep && bd.level === 2)) ? 'owned' : ''), bd.id === id ? 'sel' : ''].join(' ');
         return `<div class="${cls}"><span class="rni">${bd.icon}</span><span class="rnb"><b>${bd.name}</b><i>${st}</i></span></div>`;
@@ -137,7 +143,7 @@ export function createUI() {
         <div class="route-note">任意一张同系基础卡满级（属性/特殊 3 层，武器 Lv.5）时，会自动与同系其他强化融合为升华卡：直接获得全系满级基准效果；之后升华卡会持续出现在升级选项中，最高可升至 Lv.${asc.maxLv}。</div>`;
     }
     let pips = '';
-    if (def.kind !== 'weapon') {
+    if (def.kind !== 'weapon' && !def.unlimited && !def.repeatable) {
       const maxLv = def.maxLv || 3;
       const curLv = owned;
       for (let i = 1; i <= maxLv; i++) pips += `<span class="pip ${i <= curLv ? 'on' : ''}"></span>`;
@@ -357,7 +363,11 @@ export function createUI() {
         div.className = `card ${def.rarity}`;
         const ownedN = ownedGetter ? ownedGetter(def.id) || 0 : 0;
         let stackTxt;
-        if (def.kind === 'ascend') {
+        if (def.repeatable) {
+          stackTxt = '循环补给 · 可无限叠加';
+        } else if (def.unlimited) {
+          stackTxt = ownedN > 0 ? `已有 <b>${ownedN}</b> 层 · 可无限叠加` : '基础强化 · 可无限叠加';
+        } else if (def.kind === 'ascend') {
           stackTxt = ownedN > 0 ? `升华 <b>${ownedN}</b> / ${def.maxLv} 级` : `升华卡 · 最高 Lv.${def.maxLv}`;
         } else if (def.kind === 'weapon') {
           stackTxt = ownedN > 0 ? `升至 Lv.${def.level}` : `解锁 Lv.${def.level}（可直接获取）`;
