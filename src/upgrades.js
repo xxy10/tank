@@ -13,7 +13,7 @@ export const RARITY = {
 
 // 基础属性表 (每次 recompute 从头应用)
 export const BASE_STATS = {
-  maxHp: 100, hp: 100,
+  maxHp: 120, hp: 120,
   armor: 0, regen: 0,
   shieldMax: 0, shield: 0, shieldRegen: 0,
   speed: 6.2, accel: 26,
@@ -598,9 +598,9 @@ export function drawCard(owned, run, opts = {}) {
 }
 
 export function xpNeed(level) {
-  // 前期升级紧凑 (1 级 1 点, 2 级 2 点), 之后随等级平滑增长
-  // 二次项 0.55 / 线性 1.0: 相比旧版 0.85/1.2 约快 35%, 玩家强化数量能跟上敌潮
-  return Math.max(1, Math.floor(0.55 * (level - 1) * (level - 1) + 1.0 * level));
+  // 升级所需经验增长明显放缓: 二次项 0.25 / 线性 0.8
+  // (10 级 28、20 级 106、30 级 234; 旧版为 54 / 218 / 492)
+  return Math.max(1, Math.floor(0.25 * (level - 1) * (level - 1) + 0.8 * level));
 }
 
 /** 查询某张卡所属的升华路线: { family, baseDefs, ascDef } */

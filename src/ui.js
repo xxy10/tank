@@ -232,7 +232,7 @@ export function createUI() {
       <div class="cx-stats">${stats}</div>
       <div class="detail-section">技能说明</div>
       <div class="skill-list">${skills}</div>
-      ${info.eliteTxt ? `<div class="detail-section">精英阶级 · 可叠加无上限</div><div class="skill"><div class="skill-desc">${info.eliteTxt}</div></div>` : ''}`;
+      ${info.eliteTxt ? `<div class="detail-section">精英阶级 · 可叠加（倍率封顶）</div><div class="skill"><div class="skill-desc">${info.eliteTxt}</div></div>` : ''}`;
   }
 
   const ui = {

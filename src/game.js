@@ -209,7 +209,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
   function dynamicDiff() {
     const t = G.run.time;
     // 刷怪数量/频率随时间和玩家等级共同提升 (血量只随时间与输出系数变化)
-    const d = difficultyAt(t, G.run.level || 1);
+    const d = difficultyAt(t, G.run.level || 1, G.run.bossIndex || 0);
     const early = 0.6 + 0.4 * clamp(t / 45, 0, 1);
     const power = clamp(G._powerFactor || 1, 1, POWER_FACTOR_MAX);
     return { ...d, hpS: d.hpS * early * power };
@@ -255,6 +255,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     pickups.clear();
     weapons.clear();
     recompute();
+    G.player.hp = G.stats.maxHp; G.player.shield = 0;
     G.player.dashCharges = G.stats.dashMax; G.player.dashCd = 0; G.player.dashT = 0;
     G.run.rerolls = G.stats.rerolls;
     G.run.diff = dynamicDiff();
@@ -701,7 +702,7 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
     if (R.time >= R.bossTimer && !enemies.bossActive()) {
       const def = BOSS_DEFS[R.bossIndex % BOSS_DEFS.length];
       const cycle = Math.floor(R.bossIndex / BOSS_DEFS.length);
-      const hpScale = cycle > 0 ? Math.pow(1.6, cycle) : 1;
+      const hpScale = cycle > 0 ? Math.min(3.0, Math.pow(1.6, cycle)) : 1;
       const pos = enemies.ringPos(G.player.pos, 20, 24);
       const boss = enemies.spawnBoss(def, pos);
       if (boss) {

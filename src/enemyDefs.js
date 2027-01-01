@@ -22,8 +22,8 @@ export function eliteTierDef(tier) {
   if (n > 512) {
     const k = n - 1;
     return {
-      id: n, name: `超阶精英 Lv.${n}`, scale: Math.min(2.2, 1.25 + 0.16 * k), hp: 2.6 * Math.pow(1.55, k),
-      dmg: 1.2 * Math.pow(1.13, k), xp: 4 * Math.pow(1.9, k),
+      id: n, name: `超阶精英 Lv.${n}`, scale: Math.min(2.2, 1.25 + 0.16 * k), hp: Math.min(10, 2.6 * Math.pow(1.55, k)),
+      dmg: Math.min(3, 1.2 * Math.pow(1.13, k)), xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(n - 1) % ELITE_AURA_COLORS.length], drop: 1,
     };
@@ -37,8 +37,8 @@ export function eliteTierDef(tier) {
       // 阶级仍然无上限 (血量/伤害/经验继续指数增长), 但视觉/碰撞体型封顶在 2.2 倍,
       // 避免高阶精英大到遮挡整个屏幕
       scale: Math.min(2.2, 1.25 + 0.16 * k),
-      hp: 2.6 * Math.pow(1.55, k),
-      dmg: 1.2 * Math.pow(1.13, k),
+      hp: Math.min(10, 2.6 * Math.pow(1.55, k)),
+      dmg: Math.min(3, 1.2 * Math.pow(1.13, k)),
       xp: 4 * Math.pow(1.9, k),
       speed: Math.max(0.5, 0.92 * Math.pow(0.98, k)),
       ring: ELITE_AURA_COLORS[(i - 1) % ELITE_AURA_COLORS.length],
@@ -282,11 +282,17 @@ export const SPAWN_CAP_MAX = 170;      // 同屏敌人数量上限
 export const SPAWN_BATCH_MAX = 8;      // 单批生成数量上限
 export const SPAWN_INTERVAL_MIN = 0.32; // 生成间隔下限 (秒)
 
-export function difficultyAt(t, level = 1) {
-  // 血量/伤害随时间的成长整体放缓 (与玩家强化成长曲线对齐):
-  // 1.6 次幂曲线 + 0.35 系数, 前期非常平坦: 1 分钟约 1.09×, 2 分钟约 1.20×, 3 分钟约 1.33×, 5 分钟约 1.62×
-  const hpS = 1 + 0.0012 * t + Math.pow(t / 360, 1.6) * 0.35;
-  const dmgS = 1 + t / 200;
+export function difficultyAt(t, level = 1, stage = 0) {
+  // 血量/伤害随时间的成长整体放缓, 且每一关都有硬上限 (不是无脑一直涨):
+  // 第 1 关(首个生态区): 血量 ≤1.45×, 伤害 ≤1.15×; 之后每击败一个 BOSS 上限小幅提高一档,
+  // 总上限封顶在血量 2.4× / 伤害 1.6×.
+  const rawHp = 1 + 0.0012 * t + Math.pow(t / 360, 1.6) * 0.35;
+  const rawDmg = 1 + t / 200;
+  const st = Math.max(0, stage | 0);
+  const hpCap = Math.min(2.4, 1.45 + 0.15 * st);
+  const dmgCap = Math.min(1.6, 1.15 + 0.07 * st);
+  const hpS = Math.min(rawHp, hpCap);
+  const dmgS = Math.min(rawDmg, dmgCap);
   const spdS = Math.min(1.1, 1 + t / 3600);
   // 刷怪节奏与同屏数量: 随时间和玩家等级逐渐提升, 各自有上限
   const lv = Math.max(0, (level || 1) - 1);

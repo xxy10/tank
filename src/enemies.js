@@ -514,35 +514,13 @@ export function createEnemySystem(world, fx, hooks) {
       } else if (beh === 'chaser') {
         mvx = nx; mvz = nz;
       } else if (beh === 'charger') {
-        if (e.chargeT > 0) {
-          e.chargeT -= dt;
-          mvx = e.chargeDirX; mvz = e.chargeDirZ;
-          if (e.chargeT <= 0) { e.windT = 0; }
-        } else if (e.windT > 0) {
-          e.windT -= dt;
-          if (e.windT <= 0) {
-            e.chargeT = e.def.chargeTime;
-            e.chargeDirX = nx; e.chargeDirZ = nz;
-            triggerEnemyAttack(e.mesh, 'charge');
-          }
-        } else if (dpd < 8 && e.cd <= 0) {
-          e.windT = e.def.windup;
-          e.cd = 7 + rand(2.5, 0);
-          triggerEnemyAttack(e.mesh, 'windup');
-        } else {
-          mvx = nx; mvz = nz;
-        }
+        // 已取消「靠近后突然加速冲锋」机制: 与普通追击怪一样匀速靠近, 不再有突进爆发
+        mvx = nx; mvz = nz;
       } else if (beh === 'flanker') {
+        // 侧翼包抄, 取消俯冲突进加速 (低于玩家移速)
         const side = Math.sin(e.bob * 0.7);
         mvx = nx + (-nz) * side * 0.9;
         mvz = nz + nx * side * 0.9;
-        if (dpd < 3.6 && e.cd <= 0 && e.state !== 'dive') { e.state = 'dive'; e.stateT = 0.4; triggerEnemyAttack(e.mesh, 'charge'); }
-        if (e.state === 'dive') {
-          e.stateT -= dt;
-          // 俯冲突进倍率 1.25 (低于玩家移速), 不会突然贴脸
-          mvx = nx * 1.25; mvz = nz * 1.25;
-          if (e.stateT <= 0) { e.state = 'active'; e.cd = 3.5; }
-        }
       } else if (beh === 'ranged') {
         const range = e.def.ranged.range;
         if (dpd > range * 1.15) { mvx = nx; mvz = nz; }
@@ -697,7 +675,7 @@ export function createEnemySystem(world, fx, hooks) {
         e.pos.z += mvz * spd * dt * pm;
       } else if (e.chargeT > 0) {
         // BOSS 数据没有 chargeSpeed 字段, 回退到自身移速的 4.5 倍
-        const cspd = e.def.chargeSpeed || (e.def.behavior === 'boss' ? e.speed * 3.0 : 5);
+        const cspd = e.def.chargeSpeed || (e.def.behavior === 'boss' ? e.speed * 1.8 : 5);
         e.pos.x += e.chargeDirX * cspd * dt;
         e.pos.z += e.chargeDirZ * cspd * dt;
       }
