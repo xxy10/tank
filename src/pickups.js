@@ -5,10 +5,13 @@ import * as THREE from 'three';
 import { TAU, rand } from './util.js';
 
 const fragGeo = new THREE.OctahedronGeometry(0.22, 0);
-const CORE_COLORS = { 1: 0x49c8ff, 5: 0x5dff9a, 25: 0xffd166, 60: 0xb47bff, 300: 0xff4a4a };
 const FRAG_MATS = new Map();
+/** 碎片颜色按价值分档 (合并后的任意数值也能正确着色) */
+function fragColor(value) {
+  return value >= 300 ? 0xff4a4a : value >= 60 ? 0xb47bff : value >= 25 ? 0xffd166 : value >= 5 ? 0x5dff9a : 0x49c8ff;
+}
 function fragMat(value) {
-  const col = CORE_COLORS[value] || 0x49c8ff;
+  const col = fragColor(value);
   let mat = FRAG_MATS.get(col);
   if (!mat) {
     mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.95 });
@@ -38,45 +41,89 @@ function hullGap(dx, dz, yaw) {
 export function createPickups(world, fx) {
   const scene = world.scene;
 
+  // 经验碎片池: 优先找空闲槽, 满了自动扩容; 极端情况下合并到最近碎片, 经验绝不消失
   const pickups = [];
-  const MAX_P = 380;
-  for (let i = 0; i < MAX_P; i++) {
+  const BASE_P = 420;
+  const HARD_P = 1800;
+  function makeFragPickup() {
     const m = new THREE.Mesh(fragGeo, fragMat(1));
     m.visible = false;
     scene.add(m);
-    pickups.push({
+    const p = {
       mesh: m, active: false,
       x: 0, z: 0, value: 1, kind: 'frag',
       vx: 0, vz: 0, phase: rand(TAU),
-      age: 0,
-    });
+      age: 0, vacuum: false, vacAge: 0,
+    };
+    pickups.push(p);
+    return p;
   }
+  for (let i = 0; i < BASE_P; i++) makeFragPickup();
   let cursor = 0;
 
-  // 宝箱/特殊掉落/增益卡用更大的发光体
+  // 宝箱/特殊掉落/增益卡用更大的发光体 (同样动态扩容, 不覆盖未拾取的掉落)
   const specials = [];
-  for (let i = 0; i < 24; i++) {
+  const HARD_S = 96;
+  const boxGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+  function makeSpecialPickup() {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95 });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat);
+    const m = new THREE.Mesh(boxGeo, mat);
     m.visible = false;
     scene.add(m);
-    specials.push({ mesh: m, active: false, x: 0, z: 0, kind: 'chest', meta: null, phase: rand(TAU), age: 0 });
+    const p = { mesh: m, active: false, x: 0, z: 0, kind: 'chest', meta: null, phase: rand(TAU), age: 0 };
+    specials.push(p);
+    return p;
   }
+  for (let i = 0; i < 24; i++) makeSpecialPickup();
   let specCursor = 0;
 
   function spawnFrag(x, z, value) {
-    const p = pickups[cursor]; cursor = (cursor + 1) % MAX_P;
+    let p = null;
+    const n = pickups.length;
+    for (let k = 0; k < n; k++) {
+      const idx = (cursor + k) % n;
+      if (!pickups[idx].active) { p = pickups[idx]; cursor = (idx + 1) % n; break; }
+    }
+    if (!p) {
+      if (pickups.length < HARD_P) {
+        p = makeFragPickup();
+      } else {
+        // 池满: 合并到最近的一个活跃碎片, 经验总量不丢失
+        let best = pickups[0], bd = Infinity;
+        for (const q of pickups) {
+          if (!q.active) continue;
+          const ddx = q.x - x, ddz = q.z - z;
+          const d2 = ddx * ddx + ddz * ddz;
+          if (d2 < bd) { bd = d2; best = q; }
+        }
+        best.value += value;
+        best.mesh.material = fragMat(best.value);
+        best.mesh.scale.setScalar(0.8 + Math.min(1.6, best.value / 60));
+        return;
+      }
+    }
     p.active = true;
+    p.vacuum = false; p.vacAge = 0;
     p.x = x + rand(0.6, -0.6); p.z = z + rand(0.6, -0.6);
     p.value = value; p.kind = 'frag';
     p.phase = rand(TAU); p.age = 0;
+    p.vx = 0; p.vz = 0;
     p.mesh.material = fragMat(value);
     p.mesh.visible = true;
     p.mesh.scale.setScalar(0.8 + Math.min(1.2, value / 60));
   }
 
   function spawnSpecial(x, z, kind, meta) {
-    const p = specials[specCursor]; specCursor = (specCursor + 1) % specials.length;
+    let p = null;
+    const n = specials.length;
+    for (let k = 0; k < n; k++) {
+      const idx = (specCursor + k) % n;
+      if (!specials[idx].active) { p = specials[idx]; specCursor = (idx + 1) % n; break; }
+    }
+    if (!p) {
+      if (specials.length < HARD_S) p = makeSpecialPickup();
+      else { p = specials[specCursor]; specCursor = (specCursor + 1) % n; }
+    }
     p.active = true;
     p.x = x; p.z = z; p.kind = kind; p.meta = meta || null;
     p.phase = rand(TAU); p.age = 0;
@@ -103,8 +150,19 @@ export function createPickups(world, fx) {
     }
   }
 
+  /** 全图吸取: 场上所有经验碎片进入加速飞向玩家的状态 (有飞行/光尾动画) */
+  function vacuumAll() {
+    let n = 0;
+    for (const p of pickups) {
+      if (!p.active) continue;
+      p.vacuum = true; p.vacAge = 0; p.vx = 0; p.vz = 0;
+      n++;
+    }
+    return n;
+  }
+
   function clear() {
-    for (const p of pickups) { p.active = false; p.mesh.visible = false; }
+    for (const p of pickups) { p.active = false; p.vacuum = false; p.mesh.visible = false; }
     for (const p of specials) { p.active = false; p.mesh.visible = false; }
   }
 
@@ -118,7 +176,16 @@ export function createPickups(world, fx) {
       let d = Math.hypot(dx, dz) || 0.001;
       const gap0 = hullGap(-dx, -dz, playerYaw);
 
-      if (d < pickupRadius || gap0 < 1.1) {
+      if (p.vacuum) {
+        // 全图吸取飞行: 加速飞向玩家, 带颜色光尾
+        const nx = dx / d, nz = dz / d;
+        const pull = 26 + Math.min(90, (p.vacAge || 0) * 110);
+        p.vacAge = (p.vacAge || 0) + dt;
+        const stepLen = Math.min(d, pull * dt);
+        p.x += nx * stepLen;
+        p.z += nz * stepLen;
+        if (Math.random() < dt * 32) fx.trail(p.x, 0.5, p.z, fragColor(p.value), 0.22, 0.24);
+      } else if (d < pickupRadius || gap0 < 1.1) {
         // 磁吸加速: 进入拾取范围或贴近车体时直接吸向坦克中心
         const nx = dx / d, nz = dz / d;
         const pull = gap0 < 1.1 ? 22 : 15 * (1 + (pickupRadius - d) / pickupRadius * 1.5);
@@ -180,6 +247,7 @@ export function createPickups(world, fx) {
     spawnFrag,
     spawnSpecial,
     dropFromXP,
+    vacuumAll,
     clear,
     update,
   };

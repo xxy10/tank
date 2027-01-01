@@ -561,13 +561,8 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
       G.fx.dmgText(x, 1.6, z, '+25%', 'heal');
       sfx.pickup();
     } else if (kind === 'vacuum') {
-      // 全图吸取: 自动收取场上所有经验碎片与增益卡牌; 血包(heal)不受影响
-      let totalXp = 0, xpCount = 0;
-      for (const p of G.pickups.pickups) {
-        if (!p.active) continue;
-        p.active = false; p.mesh.visible = false;
-        totalXp += p.value || 0; xpCount++;
-      }
+      // 全图吸取: 经验碎片加速飞向玩家收取 (有飞行光尾动画); 增益卡牌自动获取; 血包(heal)不受影响
+      const xpCount = G.pickups.vacuumAll();
       let cards = 0;
       for (const p of G.pickups.specials) {
         if (!p.active || p.kind !== 'card') continue;
@@ -575,7 +570,6 @@ export function createGame(world, fx, tank, enemies, projectiles, weapons, picku
         cards++;
         onSpecial('card', p.x, p.z, p.meta);
       }
-      if (totalXp > 0) addXp(totalXp * s.xpGain);
       G.fx.ring(G.player.pos.x, G.player.pos.z, { r0: 0.6, r1: 36, dur: 0.7, color: 0xb46bff, opacity: 0.7 });
       world.flash(0.25);
       sfx.pickup(1.5);

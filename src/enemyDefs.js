@@ -278,9 +278,9 @@ export const BOSS_DEFS = [
 
 // ---------------- 难度曲线 ----------------
 // 刷怪上限 (随时间与玩家等级增长, 到顶后不再增加)
-export const SPAWN_CAP_MAX = 170;      // 同屏敌人数量上限
-export const SPAWN_BATCH_MAX = 8;      // 单批生成数量上限
-export const SPAWN_INTERVAL_MIN = 0.32; // 生成间隔下限 (秒)
+export const SPAWN_CAP_MAX = 220;      // 同屏敌人数量上限 (后期怪量大幅提升)
+export const SPAWN_BATCH_MAX = 10;     // 单批生成数量上限
+export const SPAWN_INTERVAL_MIN = 0.25; // 生成间隔下限 (秒)
 
 export function difficultyAt(t, level = 1, stage = 0) {
   // 血量/伤害随时间的成长整体放缓, 且每一关都有硬上限 (不是无脑一直涨):
@@ -296,9 +296,10 @@ export function difficultyAt(t, level = 1, stage = 0) {
   const spdS = Math.min(1.1, 1 + t / 3600);
   // 刷怪节奏与同屏数量: 随时间和玩家等级逐渐提升, 各自有上限
   const lv = Math.max(0, (level || 1) - 1);
-  const interval = Math.max(SPAWN_INTERVAL_MIN, 1.15 * Math.pow(0.9, t / 60) / (1 + Math.min(0.6, lv * 0.01)));
-  const batch = Math.min(SPAWN_BATCH_MAX, 1 + Math.floor(t / 150) + Math.floor(lv / 15));
-  const cap = Math.min(SPAWN_CAP_MAX, 22 + t / 5 + lv * 0.9);
+  const interval = Math.max(SPAWN_INTERVAL_MIN, 1.15 * Math.pow(0.9, t / 60) / (1 + Math.min(0.8, lv * 0.01)));
+  // 前期 (前 60 秒) 保持 1 只/批的温和节奏, 之后每批数量与同屏上限快速攀升, 后期怪潮密集
+  const batch = Math.min(SPAWN_BATCH_MAX, 1 + Math.floor(Math.max(0, t - 60) / 75) + Math.floor(lv / 12));
+  const cap = Math.min(SPAWN_CAP_MAX, 22 + Math.max(0, t - 45) / 2.4 + lv * 1.2);
   return { hpS, dmgS, spdS, interval, batch, cap, wave: Math.floor(t / 60) + 1 };
 }
 
